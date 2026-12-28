@@ -1,0 +1,84 @@
+import { readFileSync } from 'node:fs';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { FastifyInstance } from 'fastify';
+import { PlanService } from '../src/domain/planService.js';
+import { buildApp } from '../src/server/app.js';
+import { openDb } from '../src/store/db.js';
+
+const example = () => JSON.parse(readFileSync(new URL('../beispielplan.json', import.meta.url), 'utf8'));
+const auth = { authorization: 'Bearer geheim-geheim' };
+
+let app: FastifyInstance;
+let today = new Date('2027-01-06T10:00:00Z');
+beforeEach(() => {
+  today = new Date('2027-01-06T10:00:00Z');
+  const service = new PlanService(openDb(':memory:'));
+  app = buildApp({
+    config: { port: 0, databasePath: ':memory:', importToken: 'geheim-geheim', tandoorEnabled: false, haEnabled: false },
+    service,
+    now: () => today,
+  });
+});
+
+describe('API', () => {
+  it('/health', async () => {
+    const r = await app.inject('/health');
+    expect(r.statusCode).toBe(200);
+    expect(r.json()).toEqual({ status: 'ok' });
+  });
+
+  it('Import ohne Token wird abgelehnt', async () => {
+    const r = await app.inject({ method: 'POST', url: '/api/plans', payload: example() });
+    expect(r.statusCode).toBe(401);
+    const r2 = await app.inject({ method: 'POST', url: '/api/plans', payload: example(), headers: { authorization: 'Bearer falsch' } });
+    expect(r2.statusCode).toBe(401);
+  });
+
+  it('Import ohne konfiguriertes Token ist deaktiviert', async () => {
+    const service = new PlanService(openDb(':memory:'));
+    const a = buildApp({ config: { port: 0, databasePath: '', importToken: '', tandoorEnabled: false, haEnabled: false }, service });
+    const r = await a.inject({ method: 'POST', url: '/api/plans', payload: example(), headers: auth });
+    expect(r.statusCode).toBe(503);
+  });
+
+  it('Import mit Token, zweiter Import unverändert', async () => {
+    const r1 = await app.inject({ method: 'POST', url: '/api/plans', payload: example(), headers: auth });
+    expect(r1.statusCode).toBe(201);
+    expect(r1.json()).toMatchObject({ status: 'created', version: 1 });
+    const r2 = await app.inject({ method: 'POST', url: '/api/plans', payload: example(), headers: auth });
+    expect(r2.statusCode).toBe(200);
+    expect(r2.json()).toMatchObject({ status: 'unchanged', version: 1 });
+  });
+
+  it('ungültiger Plan: 422 mit Feldpfad', async () => {
+    const p = example();
+    p.meals[0].recipe.diet = 'vegan';
+    const r = await app.inject({ method: 'POST', url: '/api/plans', payload: p, headers: auth });
+    expect(r.statusCode).toBe(422);
+    expect(r.json().issues).toContainEqual({ path: '/meals/0/recipe/diet', message: expect.stringContaining('Ungültiger Wert') });
+  });
+
+  it('dryRun speichert nicht', async () => {
+    const r = await app.inject({ method: 'POST', url: '/api/plans?dryRun=1', payload: example(), headers: auth });
+    expect(r.statusCode).toBe(200);
+    expect(r.json()).toMatchObject({ dryRun: true, status: 'created' });
+    expect((await app.inject('/api/plans/2027-01-04')).statusCode).toBe(404);
+  });
+
+  it('current liefert die Woche des heutigen Tages (Berlin)', async () => {
+    await app.inject({ method: 'POST', url: '/api/plans', payload: example(), headers: auth });
+    const r = await app.inject('/api/plans/current');
+    expect(r.statusCode).toBe(200);
+    expect(r.json().weekStart).toBe('2027-01-04');
+    // Sonntag 23:30 Berlin = noch die alte Woche; Montag 00:30 Berlin = neue Woche
+    today = new Date('2027-01-03T22:30:00Z'); // Sonntag 23:30 Berlin
+    expect((await app.inject('/api/plans/current')).statusCode).toBe(404);
+    today = new Date('2027-01-03T23:30:00Z'); // Montag 00:30 Berlin
+    expect((await app.inject('/api/plans/current')).statusCode).toBe(200);
+  });
+
+  it('weekStart-Pfad prüft das Datum', async () => {
+    expect((await app.inject('/api/plans/morgen')).statusCode).toBe(400);
+    expect((await app.inject('/api/plans/2030-01-07')).statusCode).toBe(404);
+  });
+});

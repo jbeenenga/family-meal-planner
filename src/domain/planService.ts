@@ -1,0 +1,155 @@
+import { createHash } from 'node:crypto';
+import type { Db } from '../store/db.js';
+import { isRecipeRef, type Meal, type WeekPlan } from './types.js';
+
+export interface MealState {
+  rating: string | null;
+  note: string | null;
+  status: string | null;
+  tandoorRecipeId: number | null;
+}
+
+export interface StoredPlan {
+  weekStart: string;
+  version: number;
+  importedAt: string;
+  versions: number;
+  plan: WeekPlan;
+  /** Zustand je Gericht, Schlüssel "<datum>|<mealType>" */
+  state: Record<string, MealState>;
+}
+
+export type ImportStatus = 'created' | 'replaced' | 'unchanged';
+
+export interface ImportResult {
+  status: ImportStatus;
+  weekStart: string;
+  version: number;
+  meals: number;
+}
+
+/** Kanonische JSON-Darstellung (sortierte Schlüssel), damit die Feldreihenfolge keine Rolle spielt. */
+export function canonicalJson(v: unknown): string {
+  if (Array.isArray(v)) return `[${v.map(canonicalJson).join(',')}]`;
+  if (v && typeof v === 'object') {
+    const o = v as Record<string, unknown>;
+    return `{${Object.keys(o)
+      .filter((k) => o[k] !== undefined)
+      .sort()
+      .map((k) => `${JSON.stringify(k)}:${canonicalJson(o[k])}`)
+      .join(',')}}`;
+  }
+  return JSON.stringify(v);
+}
+
+const sha = (s: string) => createHash('sha256').update(s).digest('hex');
+
+export function recipeHash(meal: Meal): string {
+  return sha(canonicalJson(meal.recipe));
+}
+
+export class PlanService {
+  constructor(
+    private readonly db: Db,
+    private readonly now: () => Date = () => new Date(),
+  ) {}
+
+  import(plan: WeekPlan, opts: { dryRun?: boolean } = {}): ImportResult {
+    const hash = sha(canonicalJson(plan));
+    const latest = this.db
+      .prepare('SELECT version, content_hash FROM plan_versions WHERE week_start = ? ORDER BY version DESC LIMIT 1')
+      .get(plan.weekStart) as { version: number; content_hash: string } | undefined;
+
+    if (latest?.content_hash === hash) {
+      return { status: 'unchanged', weekStart: plan.weekStart, version: latest.version, meals: plan.meals.length };
+    }
+    const version = (latest?.version ?? 0) + 1;
+    const status: ImportStatus = latest ? 'replaced' : 'created';
+    if (opts.dryRun) return { status, weekStart: plan.weekStart, version, meals: plan.meals.length };
+
+    this.db.transaction(() => {
+      this.db
+        .prepare('INSERT INTO plan_versions (week_start, version, content_hash, plan_json, imported_at) VALUES (?,?,?,?,?)')
+        .run(plan.weekStart, version, hash, JSON.stringify(plan), this.now().toISOString());
+      this.reconcileState(plan);
+    })();
+    return { status, weekStart: plan.weekStart, version, meals: plan.meals.length };
+  }
+
+  /** Behält Bewertung, Notiz, Status und Tandoor-Verknüpfung nur für unveränderte Gerichte. */
+  private reconcileState(plan: WeekPlan): void {
+    type Row = {
+      date: string;
+      meal_type: string;
+      recipe_hash: string;
+      rating: string | null;
+      note: string | null;
+      status: string | null;
+      tandoor_recipe_id: number | null;
+    };
+    const old = this.db.prepare('SELECT * FROM meal_state WHERE week_start = ?').all(plan.weekStart) as Row[];
+    this.db.prepare('DELETE FROM meal_state WHERE week_start = ?').run(plan.weekStart);
+    const claimed = new Set<Row>();
+    const insert = this.db.prepare(
+      `INSERT INTO meal_state (week_start, date, meal_type, recipe_key, recipe_hash, rating, note, status, tandoor_recipe_id)
+       VALUES (?,?,?,?,?,?,?,?,?)`,
+    );
+    for (const meal of plan.meals) {
+      const h = recipeHash(meal);
+      const sameSlot = old.find((o) => !claimed.has(o) && o.date === meal.date && o.meal_type === meal.mealType && o.recipe_hash === h);
+      const prev = sameSlot ?? old.find((o) => !claimed.has(o) && o.recipe_hash === h);
+      if (prev) claimed.add(prev);
+      const planTandoorId = isRecipeRef(meal.recipe) ? meal.recipe.tandoorRecipeId : (meal.recipe.tandoorRecipeId ?? null);
+      insert.run(
+        plan.weekStart,
+        meal.date,
+        meal.mealType,
+        isRecipeRef(meal.recipe) ? null : meal.recipe.key,
+        h,
+        prev?.rating ?? null,
+        prev?.note ?? null,
+        prev?.status ?? null,
+        prev?.tandoor_recipe_id ?? planTandoorId,
+      );
+    }
+  }
+
+  get(weekStart: string): StoredPlan | null {
+    const row = this.db
+      .prepare('SELECT version, imported_at, plan_json FROM plan_versions WHERE week_start = ? ORDER BY version DESC LIMIT 1')
+      .get(weekStart) as { version: number; imported_at: string; plan_json: string } | undefined;
+    if (!row) return null;
+    const count = (this.db.prepare('SELECT COUNT(*) AS n FROM plan_versions WHERE week_start = ?').get(weekStart) as { n: number }).n;
+    const states = this.db.prepare('SELECT * FROM meal_state WHERE week_start = ?').all(weekStart) as {
+      date: string;
+      meal_type: string;
+      rating: string | null;
+      note: string | null;
+      status: string | null;
+      tandoor_recipe_id: number | null;
+    }[];
+    const state: Record<string, MealState> = {};
+    for (const s of states) {
+      state[`${s.date}|${s.meal_type}`] = {
+        rating: s.rating,
+        note: s.note,
+        status: s.status,
+        tandoorRecipeId: s.tandoor_recipe_id,
+      };
+    }
+    return {
+      weekStart,
+      version: row.version,
+      importedAt: row.imported_at,
+      versions: count,
+      plan: JSON.parse(row.plan_json) as WeekPlan,
+      state,
+    };
+  }
+
+  listWeeks(): string[] {
+    return (this.db.prepare('SELECT DISTINCT week_start FROM plan_versions ORDER BY week_start DESC').all() as { week_start: string }[]).map(
+      (r) => r.week_start,
+    );
+  }
+}

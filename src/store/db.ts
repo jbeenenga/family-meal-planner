@@ -1,0 +1,50 @@
+import { mkdirSync } from 'node:fs';
+import { dirname } from 'node:path';
+import Database from 'better-sqlite3';
+
+export type Db = Database.Database;
+
+const MIGRATIONS: string[] = [
+  `
+  CREATE TABLE plan_versions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    week_start TEXT NOT NULL,
+    version INTEGER NOT NULL,
+    content_hash TEXT NOT NULL,
+    plan_json TEXT NOT NULL,
+    imported_at TEXT NOT NULL,
+    UNIQUE (week_start, version)
+  );
+  CREATE TABLE meal_state (
+    week_start TEXT NOT NULL,
+    date TEXT NOT NULL,
+    meal_type TEXT NOT NULL,
+    recipe_key TEXT,
+    recipe_hash TEXT NOT NULL,
+    rating TEXT,
+    note TEXT,
+    status TEXT,
+    tandoor_recipe_id INTEGER,
+    PRIMARY KEY (week_start, date, meal_type)
+  );
+  `,
+];
+
+export function openDb(path: string): Db {
+  if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true });
+  const db = new Database(path);
+  db.pragma('journal_mode = WAL');
+  db.pragma('foreign_keys = ON');
+  migrate(db);
+  return db;
+}
+
+function migrate(db: Db): void {
+  const current = db.pragma('user_version', { simple: true }) as number;
+  for (let v = current; v < MIGRATIONS.length; v++) {
+    db.transaction(() => {
+      db.exec(MIGRATIONS[v]!);
+      db.pragma(`user_version = ${v + 1}`);
+    })();
+  }
+}
