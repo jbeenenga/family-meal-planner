@@ -1,0 +1,92 @@
+import { expect, test } from '@playwright/test';
+
+// Mittwoch, 6. Januar 2027: Quesadillas
+const HEUTE = '/?heute=2027-01-06';
+
+test('Startansicht: heutiges Gericht groß, Woche daneben oder darunter', async ({ page }, info) => {
+  await page.goto(HEUTE);
+  const hero = page.getByTestId('hero');
+  await expect(hero.getByRole('heading', { level: 1 })).toHaveText('Quesadillas mit Paprika, Bohnen und Mais');
+  await expect(page.locator('.day--today')).toContainText('Quesadillas');
+  await expect(page.locator('.days .day')).toHaveCount(7);
+  await expect(page.getByText('Vegetarisch').first()).toBeVisible();
+  // Wochenliste neben (quer) bzw. unter (hoch) dem Gericht
+  const h = await hero.boundingBox();
+  const w = await page.locator('.week').boundingBox();
+  if (info.project.name === 'ipad-quer') expect(w!.x).toBeGreaterThan(h!.x + h!.width - 5);
+  else expect(w!.y).toBeGreaterThan(h!.y + h!.height - 5);
+  await page.screenshot({ path: `test-results/start-${info.project.name}.png`, fullPage: true });
+});
+
+test('Bedienflächen sind mindestens 48 px groß', async ({ page }) => {
+  await page.goto(HEUTE);
+  await expect(page.getByTestId('hero')).toBeVisible();
+  const small = await page.evaluate(() =>
+    [...document.querySelectorAll<HTMLElement>('a[href], button, input, textarea')]
+      .filter((el) => el.offsetParent !== null)
+      .map((el) => ({ el: el.outerHTML.slice(0, 60), r: el.getBoundingClientRect() }))
+      .filter(({ r }) => r.height < 47.5 || r.width < 47.5)
+      .map(({ el, r }) => `${el} ${Math.round(r.width)}x${Math.round(r.height)}`),
+  );
+  expect(small).toEqual([]);
+});
+
+test('Rezeptansicht: Zutaten und Schritte abhakbar, Varianten abgesetzt', async ({ page }, info) => {
+  await page.goto(`${HEUTE}#/rezept/2027-01-06`);
+  await expect(page.getByRole('heading', { name: 'Zutaten' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Zubereitung' })).toBeVisible();
+  await expect(page.getByLabel('Varianten für Kinder und Erwachsene')).toContainText('Limette');
+  const box = page.getByRole('checkbox').first();
+  await box.check();
+  await expect(box).toBeChecked();
+  await page.reload();
+  await expect(page.getByRole('checkbox').first()).toBeChecked(); // bleibt gespeichert
+  await page.screenshot({ path: `test-results/rezept-${info.project.name}.png`, fullPage: true });
+});
+
+test('Kochmodus: Schritte, Timer', async ({ page }, info) => {
+  await page.goto(`${HEUTE}#/kochen/2027-01-06`);
+  await expect(page.getByText('Schritt 1 von 6')).toBeVisible();
+  await page.getByRole('button', { name: /Timer 6 min/ }).click();
+  await expect(page.locator('.timerchip')).toContainText('05:');
+  await page.getByRole('button', { name: 'Weiter ›' }).click();
+  await expect(page.getByText('Schritt 2 von 6')).toBeVisible();
+  await page.screenshot({ path: `test-results/kochen-${info.project.name}.png` });
+});
+
+test('Einkaufsliste nach Abteilungen, getrennt nach Haus', async ({ page }) => {
+  await page.goto(`${HEUTE}#/einkauf`);
+  await expect(page.getByRole('heading', { name: 'Obst und Gemüse' })).toBeVisible();
+  await page.getByRole('tab', { name: /Vermutlich im Haus/ }).click();
+  await expect(page.getByText('Salz')).toBeVisible();
+});
+
+test('leerer Zustand: kein Plan für die Woche', async ({ page }, info) => {
+  await page.goto('/?heute=2030-05-15');
+  await expect(page.getByTestId('empty-week')).toContainText('noch keinen Plan');
+  await page.screenshot({ path: `test-results/leer-${info.project.name}.png` });
+});
+
+test('Tag ohne Gericht', async ({ page }) => {
+  await page.goto('/?heute=2027-01-04');
+  await page.goto('/?heute=2027-01-04#/woche/2027-01-04');
+  await expect(page.locator('.day')).toHaveCount(7);
+});
+
+test('Mitternacht: Ansicht wechselt ohne Neuladen', async ({ page }) => {
+  await page.clock.install({ time: new Date('2027-01-05T22:59:50Z') }); // 23:59:50 Berlin, Dienstag
+  await page.goto('/');
+  await expect(page.locator('.day--today')).toContainText('Hackbällchen');
+  await page.clock.runFor(30_000);
+  await expect(page.locator('.day--today')).toContainText('Quesadillas');
+  await expect(page.getByTestId('hero').getByRole('heading', { level: 1 })).toHaveText('Quesadillas mit Paprika, Bohnen und Mais');
+});
+
+test('Import-Rückfallseite: Prüfen, dann Speichern; ungültiger Plan nennt den Feldpfad', async ({ page }) => {
+  await page.goto('/#/import');
+  await page.getByLabel('Import-Token').fill('e2e-token');
+  await page.getByLabel('Plan als JSON').fill('{ "schemaVersion": 1, "weekStart": "2027-01-05", "meals": [{ "date": "2027-01-05", "mealType": "lunch", "recipe": { "tandoorRecipeId": 1 } }] }');
+  await page.getByRole('button', { name: 'Prüfen' }).click();
+  await expect(page.getByRole('alert')).toContainText('/weekStart');
+  await expect(page.getByRole('button', { name: 'Speichern' })).toBeDisabled();
+});

@@ -1,0 +1,87 @@
+import type { WeekPlan } from '../../src/domain/types';
+
+export interface MealState {
+  rating: string | null;
+  note: string | null;
+  status: string | null;
+  tandoorRecipeId: number | null;
+}
+
+export interface ApiPlan {
+  weekStart: string;
+  version: number;
+  importedAt: string;
+  versions: number;
+  plan: WeekPlan;
+  state: Record<string, MealState>;
+}
+
+export interface ValidationIssue {
+  path: string;
+  message: string;
+}
+
+export type LoadResult =
+  | { kind: 'plan'; data: ApiPlan; offline: boolean }
+  | { kind: 'none'; weekStart: string; weeks: string[] }
+  | { kind: 'error'; message: string };
+
+const LAST_KEY = 'wochentisch:last-plan';
+
+async function weeks(): Promise<string[]> {
+  try {
+    const r = await fetch('/api/plans');
+    if (r.ok) return ((await r.json()) as { weeks: string[] }).weeks;
+  } catch {
+    /* offline */
+  }
+  return [];
+}
+
+/** Lädt die Woche zum Datum. Offline: zuletzt geladener Plan, falls er zur Woche passt. */
+export async function loadWeek(weekStart: string | 'current'): Promise<LoadResult> {
+  try {
+    const r = await fetch(`/api/plans/${weekStart}`);
+    if (r.ok) {
+      const data = (await r.json()) as ApiPlan;
+      try {
+        localStorage.setItem(LAST_KEY, JSON.stringify(data));
+      } catch {
+        /* Speicher voll: egal */
+      }
+      return { kind: 'plan', data, offline: false };
+    }
+    if (r.status === 404) {
+      const body = (await r.json()) as { weekStart: string };
+      return { kind: 'none', weekStart: body.weekStart ?? weekStart, weeks: await weeks() };
+    }
+    return { kind: 'error', message: `Der Server antwortet mit Fehler ${r.status}.` };
+  } catch {
+    const raw = localStorage.getItem(LAST_KEY);
+    if (raw) return { kind: 'plan', data: JSON.parse(raw) as ApiPlan, offline: true };
+    return { kind: 'error', message: 'Der Server ist nicht erreichbar und es ist noch kein Plan gespeichert.' };
+  }
+}
+
+export interface ImportOutcome {
+  ok: boolean;
+  status: number;
+  message: string;
+  issues?: ValidationIssue[];
+  result?: { status: 'created' | 'replaced' | 'unchanged'; weekStart: string; version: number; meals: number; dryRun: boolean };
+}
+
+export async function sendPlan(json: unknown, token: string, dryRun: boolean): Promise<ImportOutcome> {
+  try {
+    const r = await fetch(`/api/plans${dryRun ? '?dryRun=1' : ''}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
+      body: JSON.stringify(json),
+    });
+    const body = (await r.json()) as Record<string, unknown>;
+    if (r.ok) return { ok: true, status: r.status, message: '', result: body as unknown as ImportOutcome['result'] };
+    return { ok: false, status: r.status, message: String(body.message ?? 'Fehler'), issues: body.issues as ValidationIssue[] | undefined };
+  } catch {
+    return { ok: false, status: 0, message: 'Server nicht erreichbar.' };
+  }
+}

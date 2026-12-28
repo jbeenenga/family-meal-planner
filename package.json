@@ -9,10 +9,15 @@
   },
   "scripts": {
     "dev": "tsx watch src/server/index.ts",
-    "build": "tsc -p tsconfig.json",
-    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "build": "npm run build:web && npm run build:server",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p web/tsconfig.json --noEmit",
     "lint": "eslint .",
-    "test": "vitest run"
+    "test": "vitest run",
+    "build:server": "tsc -p tsconfig.build.json",
+    "build:web": "vite build web",
+    "dev:web": "vite web",
+    "start": "node dist/src/server/index.js",
+    "test:e2e": "playwright test"
   },
   "dependencies": {
     "@fastify/static": "^11.0.0",
@@ -24,6 +29,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^9.39.0",
+    "@playwright/test": "^1.66.1",
     "@preact/preset-vite": "^2.10.6",
     "@types/better-sqlite3": "^9.6.0",
     "@types/node": "^22.20.8",

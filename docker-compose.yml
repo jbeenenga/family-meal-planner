@@ -1,0 +1,20 @@
+services:
+  wochentisch:
+    build: .
+    image: wochentisch:latest
+    container_name: wochentisch
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    env_file:
+      - .env
+    environment:
+      # Im Container immer das Volume, egal was in .env steht
+      DATABASE_PATH: /data/wochentisch.db
+      PORT: "3000"
+    volumes:
+      - wochentisch-data:/data
+    mem_limit: 256m
+
+volumes:
+  wochentisch-data:

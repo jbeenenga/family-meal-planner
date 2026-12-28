@@ -1,0 +1,460 @@
+import { useState } from 'preact/hooks';
+import { sendPlan, type ApiPlan, type ImportOutcome } from './api';
+import { isRecipeRef, type Meal, type RecipeFull, type ShoppingItem } from '../../src/domain/types';
+import { addDays, formatAmount, longDate, useCheckSet, weekdayName, weekdayShort, weekTitle } from './util';
+
+const DIET: Record<string, { label: string; icon: string }> = {
+  vegetarian: { label: 'Vegetarisch', icon: '🥕' },
+  fish: { label: 'Fisch', icon: '🐟' },
+  meat: { label: 'Fleisch', icon: '🍖' },
+};
+
+export function DietBadge({ diet }: { diet: string }) {
+  const d = DIET[diet]!;
+  return (
+    <span class={`badge badge--${diet}`}>
+      <span aria-hidden="true">{d.icon}</span> {d.label}
+    </span>
+  );
+}
+
+function eatersText(m: Meal): string | null {
+  if (!m.eaters) return null;
+  const { adults, children } = m.eaters;
+  const a = `${adults} ${adults === 1 ? 'Erwachsener' : 'Erwachsene'}`;
+  const k = `${children} ${children === 1 ? 'Kind' : 'Kinder'}`;
+  return children === 0 ? a : adults === 0 ? k : `${a} · ${k}`;
+}
+
+export function recipeOf(m: Meal): RecipeFull | null {
+  return isRecipeRef(m.recipe) ? null : m.recipe;
+}
+
+export function notesFor(data: ApiPlan, date: string) {
+  return (data.plan.notes ?? []).filter((n) => n.date === date);
+}
+
+function weekDays(weekStart: string): string[] {
+  return Array.from({ length: 7 }, (_, i) => addDays(weekStart, i));
+}
+
+export function Home(props: { data: ApiPlan; today: string; prevWeek: string; nextWeek: string; isCurrent: boolean }) {
+  const { data, today } = props;
+  const days = weekDays(data.weekStart);
+  const meals = new Map(data.plan.meals.map((m) => [m.date, m]));
+  const inWeek = days.includes(today);
+  const focus = inWeek ? today : (data.plan.meals[0]?.date ?? data.weekStart);
+  const meal = meals.get(focus);
+  const recipe = meal ? recipeOf(meal) : null;
+  const weekNotes = (data.plan.notes ?? []).filter((n) => !n.date);
+
+  return (
+    <div class="home">
+      <section class="hero" aria-labelledby="hero-title" data-testid="hero">
+        <p class="eyebrow">
+          {focus === today ? 'Heute' : 'Gericht'} · {weekdayName(focus)}, {longDate(focus)}
+        </p>
+        {meal ? (
+          <>
+            <h1 id="hero-title" class="hero__title">{recipe ? recipe.name : `Tandoor-Rezept ${isRecipeRef(meal.recipe) ? meal.recipe.tandoorRecipeId : ''}`}</h1>
+            <div class="chips">
+              {recipe && <DietBadge diet={recipe.diet} />}
+              {recipe?.totalMinutes && <span class="badge">⏱ {recipe.totalMinutes} Min.</span>}
+              {eatersText(meal) && <span class="badge">👪 {eatersText(meal)}</span>}
+            </div>
+            {notesFor(data, focus).map((n, i) => (
+              <p class="note" key={i} role="note"><strong>Hinweis:</strong> {n.text}</p>
+            ))}
+            {recipe?.variant && (
+              <p class="variant"><strong>Varianten:</strong> {recipe.variant}</p>
+            )}
+            <div class="actions">
+              <a class="btn btn--primary" href={`#/rezept/${focus}`}>Rezept ansehen</a>
+              {recipe && <a class="btn" href={`#/kochen/${focus}`}>Kochen starten</a>}
+            </div>
+          </>
+        ) : (
+          <>
+            <h1 id="hero-title" class="hero__title hero__title--empty">Heute ist nichts geplant</h1>
+            <p class="muted">Für diesen Tag gibt es kein Gericht. Vielleicht Reste, vielleicht auswärts.</p>
+            {notesFor(data, focus).map((n, i) => (
+              <p class="note" key={i} role="note">{n.text}</p>
+            ))}
+          </>
+        )}
+      </section>
+
+      <section class="week" aria-labelledby="week-title">
+        <div class="week__head">
+          <a class="btn btn--icon" href={`#/woche/${props.prevWeek}`} aria-label="Vorherige Woche">‹</a>
+          <h2 id="week-title" class="week__title">
+            {data.plan.title ?? 'Woche'}
+            {!(data.plan.title ?? '').includes(weekTitle(data.weekStart)) && <small>{weekTitle(data.weekStart)}</small>}
+          </h2>
+          <a class="btn btn--icon" href={`#/woche/${props.nextWeek}`} aria-label="Nächste Woche">›</a>
+        </div>
+        {!props.isCurrent && <p class="muted"><a href="#/">Zurück zur aktuellen Woche</a></p>}
+        {weekNotes.map((n, i) => (
+          <p class="note note--week" key={i} role="note"><strong>Die ganze Woche:</strong> {n.text}</p>
+        ))}
+        <ol class="days">
+          {days.map((d) => {
+            const m = meals.get(d);
+            const r = m ? recipeOf(m) : null;
+            const notes = notesFor(data, d);
+            return (
+              <li key={d} class={`day${d === today ? ' day--today' : ''}${d === focus ? ' day--focus' : ''}`}>
+                <a class="day__link" href={m ? `#/rezept/${d}` : undefined} aria-current={d === today ? 'date' : undefined}>
+                  <span class="day__date">
+                    <abbr title={weekdayName(d)}>{weekdayShort(d)}</abbr>
+                    <span>{Number(d.slice(8))}.</span>
+                  </span>
+                  <span class="day__body">
+                    {m ? (
+                      <>
+                        <span class="day__name">{r ? r.name : 'Rezept aus Tandoor'}</span>
+                        <span class="day__meta">
+                          {r && <DietBadge diet={r.diet} />}
+                          {r?.totalMinutes && <span>{r.totalMinutes} Min.</span>}
+                          {eatersText(m) && <span>{eatersText(m)}</span>}
+                        </span>
+                      </>
+                    ) : (
+                      <span class="day__name day__name--empty">Nichts geplant</span>
+                    )}
+                    {notes.length > 0 && (
+                      <span class="day__note">📌 {notes.map((n) => n.text).join(' · ')}</span>
+                    )}
+                  </span>
+                </a>
+              </li>
+            );
+          })}
+        </ol>
+      </section>
+    </div>
+  );
+}
+
+export function RecipeView({ data, date }: { data: ApiPlan; date: string }) {
+  const meal = data.plan.meals.find((m) => m.date === date);
+  const [done, toggle] = useCheckSet(`wochentisch:${data.weekStart}:${date}:check`);
+  if (!meal) {
+    return (
+      <div class="empty">
+        <h1>Kein Gericht an diesem Tag</h1>
+        <a class="btn btn--primary" href="#/">Zur Wochenübersicht</a>
+      </div>
+    );
+  }
+  const r = recipeOf(meal);
+  if (!r) {
+    return (
+      <div class="empty">
+        <h1>Rezept liegt in Tandoor</h1>
+        <p class="muted">Dieses Gericht verweist nur auf ein Tandoor-Rezept. Das Nachladen kommt mit der Tandoor-Anbindung.</p>
+        <a class="btn btn--primary" href="#/">Zur Wochenübersicht</a>
+      </div>
+    );
+  }
+  const groups = new Map<string, { i: number; ing: RecipeFull['ingredients'][number] }[]>();
+  r.ingredients.forEach((ing, i) => {
+    const g = ing.group ?? '';
+    if (!groups.has(g)) groups.set(g, []);
+    groups.get(g)!.push({ i, ing });
+  });
+  const notes = notesFor(data, date);
+
+  return (
+    <article class="recipe">
+      <header class="recipe__head">
+        <a class="btn btn--ghost" href="#/">‹ Woche</a>
+        <div>
+          <p class="eyebrow">{weekdayName(date)}, {longDate(date)}</p>
+          <h1 class="recipe__title">{r.name}</h1>
+          <div class="chips">
+            <DietBadge diet={r.diet} />
+            {r.totalMinutes && <span class="badge">⏱ {r.totalMinutes} Min.</span>}
+            <span class="badge">🍽 {formatAmount(r.servings)} Portionen</span>
+            {eatersText(meal) && <span class="badge">👪 {eatersText(meal)}</span>}
+          </div>
+        </div>
+        <a class="btn btn--primary" href={`#/kochen/${date}`}>Kochmodus</a>
+      </header>
+
+      {notes.map((n, i) => (
+        <p class="note" key={i} role="note"><strong>Hinweis:</strong> {n.text}</p>
+      ))}
+      {r.variant && (
+        <aside class="variant variant--box" aria-label="Varianten für Kinder und Erwachsene">
+          <h2>Varianten für Kinder und Erwachsene</h2>
+          <p>{r.variant}</p>
+        </aside>
+      )}
+
+      <div class="recipe__cols">
+        <section aria-labelledby="zutaten">
+          <h2 id="zutaten">Zutaten</h2>
+          {[...groups.entries()].map(([g, items]) => (
+            <div key={g}>
+              {g && <h3 class="group">{g}</h3>}
+              <ul class="checklist">
+                {items.map(({ i, ing }) => {
+                  const id = `z${i}`;
+                  const amount =
+                    ing.amount == null
+                      ? ''
+                      : ing.amountMax != null
+                        ? `${formatAmount(ing.amount)}–${formatAmount(ing.amountMax)}`
+                        : formatAmount(ing.amount);
+                  return (
+                    <li key={id}>
+                      <label class={done.has(id) ? 'check check--done' : 'check'}>
+                        <input type="checkbox" checked={done.has(id)} onChange={() => toggle(id)} />
+                        <span class="check__amount">{[amount, ing.unit].filter(Boolean).join(' ')}</span>
+                        <span class="check__text">{ing.name}</span>
+                      </label>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          ))}
+        </section>
+        <section aria-labelledby="schritte">
+          <h2 id="schritte">Zubereitung</h2>
+          <ol class="checklist checklist--steps">
+            {r.steps.map((s, i) => {
+              const id = `s${i}`;
+              return (
+                <li key={id}>
+                  <label class={done.has(id) ? 'check check--done' : 'check'}>
+                    <input type="checkbox" checked={done.has(id)} onChange={() => toggle(id)} />
+                    <span class="check__num" aria-hidden="true">{i + 1}</span>
+                    <span class="check__text">{s}</span>
+                  </label>
+                </li>
+              );
+            })}
+          </ol>
+        </section>
+      </div>
+    </article>
+  );
+}
+
+const DEPT_ORDER = ['Obst und Gemüse', 'Kühlregal', 'Fleisch und Fisch', 'Trockenwaren', 'Tiefkühl'];
+
+export function ShoppingView({ data }: { data: ApiPlan }) {
+  const [tab, setTab] = useState<'buy' | 'pantry'>('buy');
+  const [done, toggle] = useCheckSet(`wochentisch:${data.weekStart}:shop`);
+  const items = data.plan.shoppingList ?? [];
+  if (items.length === 0) {
+    return (
+      <div class="empty">
+        <h1>Keine Einkaufsliste</h1>
+        <p class="muted">Zu dieser Woche wurde keine Einkaufsliste mitgeschickt.</p>
+      </div>
+    );
+  }
+  const buy = items.filter((i) => !i.pantry);
+  const pantry = items.filter((i) => i.pantry);
+  const byDept = new Map<string, ShoppingItem[]>();
+  for (const it of buy) {
+    const d = it.department ?? 'Sonstiges';
+    if (!byDept.has(d)) byDept.set(d, []);
+    byDept.get(d)!.push(it);
+  }
+  const depts = [...byDept.keys()].sort((a, b) => {
+    const ia = DEPT_ORDER.indexOf(a);
+    const ib = DEPT_ORDER.indexOf(b);
+    return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib) || a.localeCompare(b, 'de');
+  });
+  const open = buy.filter((i) => !done.has(i.name)).length;
+
+  return (
+    <section class="shopping">
+      <h1>Einkauf <small>{weekTitle(data.weekStart)}</small></h1>
+      <div class="tabs" role="tablist">
+        <button role="tab" aria-selected={tab === 'buy'} class="tab" onClick={() => setTab('buy')}>
+          Kaufen <span class="tab__count">{open} offen</span>
+        </button>
+        <button role="tab" aria-selected={tab === 'pantry'} class="tab" onClick={() => setTab('pantry')}>
+          Vermutlich im Haus <span class="tab__count">{pantry.length}</span>
+        </button>
+      </div>
+      {tab === 'buy' ? (
+        <div class="shop__grid">
+          {depts.map((d) => (
+            <section key={d} class="shop__dept" aria-label={d}>
+              <h2>{d}</h2>
+              <ul class="checklist">
+                {byDept.get(d)!.map((it) => (
+                  <li key={it.name}>
+                    <label class={done.has(it.name) ? 'check check--done' : 'check'}>
+                      <input type="checkbox" checked={done.has(it.name)} onChange={() => toggle(it.name)} />
+                      <span class="check__amount">{it.quantity ?? ''}</span>
+                      <span class="check__text">{it.name}</span>
+                    </label>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ))}
+        </div>
+      ) : (
+        <section class="shop__dept" aria-label="Vermutlich im Haus">
+          <p class="muted">Bitte kurz in den Schrank schauen. Was fehlt, abhaken und auf die Liste setzen.</p>
+          <ul class="checklist checklist--cols">
+            {pantry.map((it) => (
+              <li key={it.name}>
+                <label class={done.has(`p:${it.name}`) ? 'check check--done' : 'check'}>
+                  <input type="checkbox" checked={done.has(`p:${it.name}`)} onChange={() => toggle(`p:${it.name}`)} />
+                  <span class="check__text">{it.name}</span>
+                </label>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+    </section>
+  );
+}
+
+export function EmptyWeek({ weekStart, weeks, today }: { weekStart: string; weeks: string[]; today: string }) {
+  const upcoming = weeks.filter((w) => w >= weekStart).reverse()[0];
+  const earlier = weeks.find((w) => w < weekStart);
+  return (
+    <div class="empty" data-testid="empty-week">
+      <div class="empty__art" aria-hidden="true">🍲</div>
+      <h1>Für diese Woche gibt es noch keinen Plan</h1>
+      <p class="muted">{weekTitle(weekStart)}{weekStart === today ? '' : ''}</p>
+      <p>Lass Claude einen Wochenplan erstellen, oder füge ihn selbst ein.</p>
+      <div class="actions">
+        <a class="btn btn--primary" href="#/import">Plan importieren</a>
+        {upcoming && <a class="btn" href={`#/woche/${upcoming}`}>Woche vom {longDate(upcoming)} ansehen</a>}
+        {!upcoming && earlier && <a class="btn" href={`#/woche/${earlier}`}>Letzte Woche vom {longDate(earlier)} ansehen</a>}
+      </div>
+      <p class="actions actions--nav">
+        <a class="btn btn--ghost" href={`#/woche/${addDays(weekStart, -7)}`}>‹ Woche davor</a>
+        <a class="btn btn--ghost" href={`#/woche/${addDays(weekStart, 7)}`}>Woche danach ›</a>
+      </p>
+    </div>
+  );
+}
+
+export function ErrorView({ message, onRetry }: { message: string; onRetry: () => void }) {
+  return (
+    <div class="empty" role="alert">
+      <div class="empty__art" aria-hidden="true">📡</div>
+      <h1>Das hat nicht geklappt</h1>
+      <p>{message}</p>
+      <button class="btn btn--primary" onClick={onRetry}>Nochmal versuchen</button>
+    </div>
+  );
+}
+
+export function ImportView({ onSaved }: { onSaved: () => void }) {
+  const [text, setText] = useState('');
+  const [token, setToken] = useState(() => localStorage.getItem('wochentisch:token') ?? '');
+  const [outcome, setOutcome] = useState<ImportOutcome | null>(null);
+  const [parseError, setParseError] = useState<string | null>(null);
+  const [previewed, setPreviewed] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const parse = (): unknown | undefined => {
+    try {
+      setParseError(null);
+      return JSON.parse(text);
+    } catch (e) {
+      setParseError(`Das ist kein gültiges JSON: ${(e as Error).message}`);
+      return undefined;
+    }
+  };
+
+  const run = async (dryRun: boolean) => {
+    const json = parse();
+    if (json === undefined) return;
+    if (!token) {
+      setOutcome({ ok: false, status: 0, message: 'Bitte das Import-Token eintragen.' });
+      return;
+    }
+    localStorage.setItem('wochentisch:token', token);
+    setBusy(true);
+    const o = await sendPlan(json, token, dryRun);
+    setBusy(false);
+    setOutcome(o);
+    if (o.ok && dryRun) setPreviewed(text);
+    if (o.ok && !dryRun) {
+      setPreviewed(null);
+      onSaved();
+    }
+  };
+
+  const onFile = async (e: Event) => {
+    const f = (e.target as HTMLInputElement).files?.[0];
+    if (f) {
+      setText(await f.text());
+      setOutcome(null);
+      setPreviewed(null);
+    }
+  };
+
+  let summary: { date: string; name: string }[] = [];
+  try {
+    const j = JSON.parse(text) as { meals?: { date: string; recipe?: { name?: string } }[] };
+    summary = (j.meals ?? []).map((m) => ({ date: m.date, name: m.recipe?.name ?? 'Tandoor-Rezept' }));
+  } catch {
+    /* noch kein gültiges JSON */
+  }
+  const STATUS = { created: 'Neue Woche, wird angelegt.', replaced: 'Ersetzt die vorhandene Woche. Die alte Fassung bleibt als Version erhalten.', unchanged: 'Unverändert: Diese Fassung ist schon gespeichert.' };
+
+  return (
+    <section class="import">
+      <h1>Plan importieren</h1>
+      <p class="muted">Rückfallweg: JSON einfügen oder als Datei laden, prüfen, dann speichern.</p>
+      <label class="field">
+        <span>Import-Token</span>
+        <input type="password" autocomplete="off" value={token} onInput={(e) => setToken((e.target as HTMLInputElement).value)} />
+      </label>
+      <label class="field">
+        <span>Plan als JSON</span>
+        <textarea rows={14} spellcheck={false} value={text} onInput={(e) => { setText((e.target as HTMLTextAreaElement).value); setOutcome(null); setPreviewed(null); }} placeholder='{ "schemaVersion": 1, "weekStart": "2027-01-04", … }' />
+      </label>
+      <div class="actions">
+        <label class="btn">
+          Datei wählen
+          <input type="file" accept="application/json,.json" onChange={onFile} hidden />
+        </label>
+        <button class="btn" disabled={busy || !text.trim()} onClick={() => void run(true)}>Prüfen</button>
+        <button class="btn btn--primary" disabled={busy || previewed !== text} onClick={() => void run(false)}>Speichern</button>
+      </div>
+      {parseError && <p class="msg msg--err" role="alert">{parseError}</p>}
+      {outcome && !outcome.ok && (
+        <div class="msg msg--err" role="alert">
+          <strong>{outcome.status === 422 ? 'Der Plan ist nicht gültig:' : outcome.message}</strong>
+          {outcome.issues && (
+            <ul>
+              {outcome.issues.map((i) => (
+                <li key={i.path + i.message}><code>{i.path}</code> {i.message}</li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+      {outcome?.ok && outcome.result && (
+        <div class="msg msg--ok" role="status">
+          <strong>{outcome.result.dryRun ? 'Vorschau:' : 'Gespeichert:'}</strong> {weekTitle(outcome.result.weekStart)}, {outcome.result.meals} Gerichte, Version {outcome.result.version}.{' '}
+          {outcome.result.dryRun ? STATUS[outcome.result.status] : <a href="#/">Zur Woche</a>}
+        </div>
+      )}
+      {summary.length > 0 && outcome?.ok && outcome.result?.dryRun && (
+        <ul class="preview">
+          {summary.map((s) => (
+            <li key={s.date}><strong>{weekdayShort(s.date)} {Number(s.date.slice(8))}.</strong> {s.name}</li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
