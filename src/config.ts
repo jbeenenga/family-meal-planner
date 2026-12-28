@@ -3,6 +3,12 @@ export interface Config {
   databasePath: string;
   importToken: string;
   tandoorEnabled: boolean;
+  tandoorUrl: string;
+  tandoorToken: string;
+  /** false = Trockenlauf: Tandoor wird nur gelesen */
+  tandoorWrite: boolean;
+  tandoorMealPlan: boolean;
+  tandoorMealType: string;
   haEnabled: boolean;
 }
 
@@ -14,6 +20,11 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     databasePath: env.DATABASE_PATH ?? './data/wochentisch.db',
     importToken: env.IMPORT_TOKEN ?? '',
     tandoorEnabled: bool(env.TANDOOR_ENABLED),
+    tandoorUrl: env.TANDOOR_URL ?? '',
+    tandoorToken: env.TANDOOR_TOKEN ?? '',
+    tandoorWrite: bool(env.TANDOOR_WRITE),
+    tandoorMealPlan: bool(env.TANDOOR_MEALPLAN_ENABLED, true),
+    tandoorMealType: env.TANDOOR_MEAL_TYPE ?? 'Mittagessen',
     haEnabled: bool(env.HA_ENABLED),
   };
 }

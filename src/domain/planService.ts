@@ -1,12 +1,14 @@
 import { createHash } from 'node:crypto';
 import type { Db } from '../store/db.js';
-import { isRecipeRef, type Meal, type WeekPlan } from './types.js';
+import { isRecipeRef, type Meal, type RecipeFull, type WeekPlan } from './types.js';
 
 export interface MealState {
   rating: string | null;
   note: string | null;
   status: string | null;
   tandoorRecipeId: number | null;
+  /** Stand der Tandoor-Übertragung: synced, pending, failed, planned oder null */
+  sync: string | null;
 }
 
 export interface StoredPlan {
@@ -17,6 +19,8 @@ export interface StoredPlan {
   plan: WeekPlan;
   /** Zustand je Gericht, Schlüssel "<datum>|<mealType>" */
   state: Record<string, MealState>;
+  /** Aus Tandoor geladene Rezeptkopien für Gerichte, die nur eine tandoorRecipeId enthalten */
+  refRecipes: Record<number, RecipeFull>;
 }
 
 export type ImportStatus = 'created' | 'replaced' | 'unchanged';
@@ -120,7 +124,14 @@ export class PlanService {
       .get(weekStart) as { version: number; imported_at: string; plan_json: string } | undefined;
     if (!row) return null;
     const count = (this.db.prepare('SELECT COUNT(*) AS n FROM plan_versions WHERE week_start = ?').get(weekStart) as { n: number }).n;
-    const states = this.db.prepare('SELECT * FROM meal_state WHERE week_start = ?').all(weekStart) as {
+    const states = this.db
+      .prepare(
+        `SELECT m.*, s.state AS sync_state FROM meal_state m
+         LEFT JOIN tandoor_sync s ON s.week_start=m.week_start AND s.date=m.date AND s.meal_type=m.meal_type AND s.recipe_hash=m.recipe_hash
+         WHERE m.week_start = ?`,
+      )
+      .all(weekStart) as {
+      sync_state: string | null;
       date: string;
       meal_type: string;
       rating: string | null;
@@ -135,15 +146,24 @@ export class PlanService {
         note: s.note,
         status: s.status,
         tandoorRecipeId: s.tandoor_recipe_id,
+        sync: s.sync_state,
       };
+    }
+    const plan = JSON.parse(row.plan_json) as WeekPlan;
+    const refRecipes: Record<number, RecipeFull> = {};
+    for (const m of plan.meals) {
+      if (!isRecipeRef(m.recipe)) continue;
+      const c = this.db.prepare('SELECT recipe_json FROM recipe_cache WHERE tandoor_id = ?').get(m.recipe.tandoorRecipeId) as { recipe_json: string } | undefined;
+      if (c) refRecipes[m.recipe.tandoorRecipeId] = JSON.parse(c.recipe_json) as RecipeFull;
     }
     return {
       weekStart,
       version: row.version,
       importedAt: row.imported_at,
       versions: count,
-      plan: JSON.parse(row.plan_json) as WeekPlan,
+      plan,
       state,
+      refRecipes,
     };
   }
 

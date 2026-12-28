@@ -4,6 +4,8 @@ import { loadConfig } from '../config.js';
 import { PlanService } from '../domain/planService.js';
 import { validatePlan } from '../domain/validate.js';
 import { openDb } from '../store/db.js';
+import { TandoorClient } from '../tandoor/client.js';
+import { TandoorSync } from '../tandoor/sync.js';
 import { buildApp } from './app.js';
 
 const config = loadConfig();
@@ -17,8 +19,41 @@ if (service.listWeeks().length === 0 && process.env.SEED_EXAMPLE !== 'false' && 
   if (r.ok) service.import(r.plan);
 }
 
+let tandoor: { sync: TandoorSync; baseUrl: string; write: boolean } | undefined;
+if (config.tandoorEnabled) {
+  if (!config.tandoorUrl || !config.tandoorToken) {
+    console.error('TANDOOR_ENABLED ist gesetzt, aber TANDOOR_URL oder TANDOOR_TOKEN fehlt. Tandoor bleibt aus.');
+  } else {
+    const client = new TandoorClient({
+      baseUrl: config.tandoorUrl,
+      token: config.tandoorToken,
+      mealTypeName: config.tandoorMealType,
+      allowWrite: config.tandoorWrite,
+    });
+    tandoor = {
+      sync: new TandoorSync(db, service, client, { write: config.tandoorWrite, mealPlan: config.tandoorMealPlan }),
+      baseUrl: config.tandoorUrl,
+      write: config.tandoorWrite,
+    };
+  }
+}
+
 const webRoot = fileURLToPath(new URL('../../web/dist', import.meta.url));
-const app = buildApp({ config, service, webRoot, logger: true });
+const app = buildApp({ config, service, webRoot, tandoor, logger: true });
+
+// Offene Übertragungen regelmäßig wiederholen (Tandoor war evtl. nicht erreichbar)
+if (tandoor) {
+  const t = tandoor;
+  const retry = () => {
+    const s = t.sync.status();
+    if (s.failed + s.pending === 0) return;
+    void (async () => {
+      for (const w of service.listWeeks().slice(0, 8)) await t.sync.syncWeek(w).catch(() => undefined);
+    })();
+  };
+  setInterval(retry, 10 * 60 * 1000).unref();
+  setTimeout(retry, 5000).unref();
+}
 
 const close = async () => {
   await app.close();

@@ -80,6 +80,7 @@ a { color: var(--accent); }
 .badge--meat { background: var(--meat-soft); color: var(--meat); }
 .badge--warn { background: var(--warn-soft); }
 .chips { display: flex; flex-wrap: wrap; gap: .5rem; margin: .8rem 0; }
+.actions--end { margin-top: 0; }
 .actions { display: flex; flex-wrap: wrap; gap: .8rem; margin-top: 1.2rem; }
 
 .home { display: grid; grid-template-columns: 1fr; gap: 1.5rem; }
@@ -139,6 +140,7 @@ a { color: var(--accent); }
 .empty__art { font-size: 5rem; }
 .empty .actions { justify-content: center; }
 .actions--nav { margin-top: 2rem; }
+.tandoor-status { margin: .4rem 0 1rem; font-size: .95rem; }
 
 .import { max-width: 860px; margin: 0 auto; }
 .field { display: block; margin: 1rem 0; }

@@ -1,10 +1,11 @@
-import type { WeekPlan } from '../../src/domain/types';
+import type { RecipeFull, WeekPlan } from '../../src/domain/types';
 
 export interface MealState {
   rating: string | null;
   note: string | null;
   status: string | null;
   tandoorRecipeId: number | null;
+  sync: string | null;
 }
 
 export interface ApiPlan {
@@ -14,6 +15,8 @@ export interface ApiPlan {
   versions: number;
   plan: WeekPlan;
   state: Record<string, MealState>;
+  refRecipes: Record<number, RecipeFull>;
+  tandoor: { enabled: boolean; baseUrl: string | null; write: boolean };
 }
 
 export interface ValidationIssue {

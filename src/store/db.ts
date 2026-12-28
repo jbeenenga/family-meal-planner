@@ -43,6 +43,13 @@ const MIGRATIONS: string[] = [
     PRIMARY KEY (week_start, date, meal_type)
   );
   `,
+  `
+  CREATE TABLE recipe_cache (
+    tandoor_id INTEGER PRIMARY KEY,
+    recipe_json TEXT NOT NULL,
+    fetched_at TEXT NOT NULL
+  );
+  `,
 ];
 
 export function openDb(path: string): Db {

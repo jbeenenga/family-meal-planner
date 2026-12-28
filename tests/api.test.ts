@@ -4,6 +4,9 @@ import type { FastifyInstance } from 'fastify';
 import { PlanService } from '../src/domain/planService.js';
 import { buildApp } from '../src/server/app.js';
 import { openDb } from '../src/store/db.js';
+import { loadConfig } from '../src/config.js';
+import { MockTandoor } from '../src/tandoor/mock.js';
+import { TandoorSync } from '../src/tandoor/sync.js';
 
 const example = () => JSON.parse(readFileSync(new URL('../beispielplan.json', import.meta.url), 'utf8'));
 const auth = { authorization: 'Bearer geheim-geheim' };
@@ -14,7 +17,7 @@ beforeEach(() => {
   today = new Date('2027-01-06T10:00:00Z');
   const service = new PlanService(openDb(':memory:'));
   app = buildApp({
-    config: { port: 0, databasePath: ':memory:', importToken: 'geheim-geheim', tandoorEnabled: false, haEnabled: false },
+    config: loadConfig({ IMPORT_TOKEN: 'geheim-geheim' }),
     service,
     now: () => today,
   });
@@ -36,7 +39,7 @@ describe('API', () => {
 
   it('Import ohne konfiguriertes Token ist deaktiviert', async () => {
     const service = new PlanService(openDb(':memory:'));
-    const a = buildApp({ config: { port: 0, databasePath: '', importToken: '', tandoorEnabled: false, haEnabled: false }, service });
+    const a = buildApp({ config: loadConfig({}), service });
     const r = await a.inject({ method: 'POST', url: '/api/plans', payload: example(), headers: auth });
     expect(r.statusCode).toBe(503);
   });
@@ -80,5 +83,64 @@ describe('API', () => {
   it('weekStart-Pfad prüft das Datum', async () => {
     expect((await app.inject('/api/plans/morgen')).statusCode).toBe(400);
     expect((await app.inject('/api/plans/2030-01-07')).statusCode).toBe(404);
+  });
+});
+
+describe('Tandoor-Anbindung', () => {
+  const setup = (tandoorDown = false) => {
+    const db = openDb(':memory:');
+    const service = new PlanService(db);
+    const mock = new MockTandoor();
+    mock.down = tandoorDown;
+    const sync = new TandoorSync(db, service, mock, { write: true, mealPlan: true });
+    const a = buildApp({
+      config: loadConfig({ IMPORT_TOKEN: 'geheim-geheim' }),
+      service,
+      tandoor: { sync, baseUrl: 'https://tandoor.test', write: true },
+      now: () => new Date('2027-01-06T10:00:00Z'),
+    });
+    return { a, mock, sync };
+  };
+  const settle = () => new Promise((r) => setTimeout(r, 50));
+
+  it('ist aus, solange nicht konfiguriert', async () => {
+    expect((await app.inject('/api/tandoor/status')).json()).toEqual({ enabled: false, baseUrl: null, write: false });
+    expect((await app.inject({ method: 'POST', url: '/api/tandoor/sync', headers: auth })).statusCode).toBe(404);
+  });
+
+  it('Import überträgt im Hintergrund, Plan enthält Verknüpfung und Status', async () => {
+    const { a, mock } = setup();
+    await a.inject({ method: 'POST', url: '/api/plans', payload: example(), headers: auth });
+    await settle();
+    expect(mock.recipes.size).toBe(7);
+    const plan = (await a.inject('/api/plans/2027-01-04')).json();
+    expect(plan.tandoor).toEqual({ enabled: true, baseUrl: 'https://tandoor.test', write: true });
+    expect(plan.state['2027-01-04|lunch']).toMatchObject({ tandoorRecipeId: 100, sync: 'synced' });
+    expect((await a.inject('/api/tandoor/status')).json()).toMatchObject({ synced: 7, failed: 0 });
+  });
+
+  it('Tandoor nicht erreichbar: Import gelingt trotzdem, Status zeigt offene Gerichte, späterer Lauf holt nach', async () => {
+    const { a, mock } = setup(true);
+    const r = await a.inject({ method: 'POST', url: '/api/plans', payload: example(), headers: auth });
+    expect(r.statusCode).toBe(201);
+    await settle();
+    expect((await a.inject('/api/tandoor/status')).json()).toMatchObject({ failed: 7, lastError: 'Tandoor nicht erreichbar' });
+    expect((await a.inject('/api/plans/2027-01-04')).json().plan.meals).toHaveLength(7);
+    mock.down = false;
+    const s = await a.inject({ method: 'POST', url: '/api/tandoor/sync', headers: auth });
+    expect(s.json()).toMatchObject({ synced: 7, failed: 0 });
+    expect((await a.inject({ method: 'POST', url: '/api/tandoor/sync' })).statusCode).toBe(401);
+  });
+
+  it('Gericht nur mit tandoorRecipeId: Rezeptkopie wird geladen und geliefert', async () => {
+    const { a, mock } = setup();
+    const full = example().meals[0].recipe;
+    mock.recipes.set(55, { recipe: { ...full, tandoorRecipeId: 55 } });
+    const p = example();
+    p.meals[0].recipe = { tandoorRecipeId: 55 };
+    await a.inject({ method: 'POST', url: '/api/plans', payload: p, headers: auth });
+    await settle();
+    const plan = (await a.inject('/api/plans/2027-01-04')).json();
+    expect(plan.refRecipes[55].name).toBe('Dinkelnudeln mit Lachs und Spinat');
   });
 });

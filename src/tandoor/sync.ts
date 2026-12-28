@@ -55,6 +55,12 @@ export class TandoorSync {
         let id = res.tandoorRecipeId;
         if (isRecipeRef(meal.recipe)) {
           id = meal.recipe.tandoorRecipeId;
+          // Rezeptkopie holen, damit die App auch ohne Tandoor lesbar bleibt (nur lesender Zugriff)
+          const full = await this.tandoor.getRecipe(id);
+          this.db
+            .prepare('INSERT INTO recipe_cache (tandoor_id, recipe_json, fetched_at) VALUES (?,?,?) ON CONFLICT(tandoor_id) DO UPDATE SET recipe_json=excluded.recipe_json, fetched_at=excluded.fetched_at')
+            .run(id, JSON.stringify(full), this.now().toISOString());
+          res.actions.push('Rezeptkopie aus Tandoor geladen');
         } else if (id == null) {
           const found = await this.tandoor.findRecipe({ key: meal.recipe.key, name: meal.recipe.name });
           if (found) {

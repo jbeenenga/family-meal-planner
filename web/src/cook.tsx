@@ -39,7 +39,7 @@ function useWakeLock(): 'on' | 'off' | 'unsupported' {
 
 export function CookView({ data, date }: { data: ApiPlan; date: string }) {
   const meal = data.plan.meals.find((m) => m.date === date);
-  const r = meal ? recipeOf(meal) : null;
+  const r = meal ? recipeOf(meal, data) : null;
   const [step, setStep] = useState(0);
   const [showIng, setShowIng] = useState(false);
   const wake = useWakeLock();

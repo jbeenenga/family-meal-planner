@@ -26,8 +26,14 @@ function eatersText(m: Meal): string | null {
   return children === 0 ? a : adults === 0 ? k : `${a} · ${k}`;
 }
 
-export function recipeOf(m: Meal): RecipeFull | null {
-  return isRecipeRef(m.recipe) ? null : m.recipe;
+export function recipeOf(m: Meal, data?: ApiPlan): RecipeFull | null {
+  if (!isRecipeRef(m.recipe)) return m.recipe;
+  return data?.refRecipes?.[m.recipe.tandoorRecipeId] ?? null;
+}
+
+export function tandoorUrl(data: ApiPlan, m: Meal): string | null {
+  const id = data.state[`${m.date}|${m.mealType}`]?.tandoorRecipeId ?? (isRecipeRef(m.recipe) ? m.recipe.tandoorRecipeId : null);
+  return id && data.tandoor?.baseUrl ? `${data.tandoor.baseUrl.replace(/\/+$/, '')}/recipe/${id}/` : null;
 }
 
 export function notesFor(data: ApiPlan, date: string) {
@@ -45,7 +51,7 @@ export function Home(props: { data: ApiPlan; today: string; prevWeek: string; ne
   const inWeek = days.includes(today);
   const focus = inWeek ? today : (data.plan.meals[0]?.date ?? data.weekStart);
   const meal = meals.get(focus);
-  const recipe = meal ? recipeOf(meal) : null;
+  const recipe = meal ? recipeOf(meal, data) : null;
   const weekNotes = (data.plan.notes ?? []).filter((n) => !n.date);
 
   return (
@@ -71,6 +77,7 @@ export function Home(props: { data: ApiPlan; today: string; prevWeek: string; ne
             <div class="actions">
               <a class="btn btn--primary" href={`#/rezept/${focus}`}>Rezept ansehen</a>
               {recipe && <a class="btn" href={`#/kochen/${focus}`}>Kochen starten</a>}
+              {tandoorUrl(data, meal) && <a class="btn btn--ghost" href={tandoorUrl(data, meal)!} target="_blank" rel="noopener">In Tandoor öffnen ↗</a>}
             </div>
           </>
         ) : (
@@ -93,6 +100,7 @@ export function Home(props: { data: ApiPlan; today: string; prevWeek: string; ne
           </h2>
           <a class="btn btn--icon" href={`#/woche/${props.nextWeek}`} aria-label="Nächste Woche">›</a>
         </div>
+        <TandoorStatus data={data} />
         {!props.isCurrent && <p class="muted"><a href="#/">Zurück zur aktuellen Woche</a></p>}
         {weekNotes.map((n, i) => (
           <p class="note note--week" key={i} role="note"><strong>Die ganze Woche:</strong> {n.text}</p>
@@ -100,7 +108,7 @@ export function Home(props: { data: ApiPlan; today: string; prevWeek: string; ne
         <ol class="days">
           {days.map((d) => {
             const m = meals.get(d);
-            const r = m ? recipeOf(m) : null;
+            const r = m ? recipeOf(m, data) : null;
             const notes = notesFor(data, d);
             return (
               <li key={d} class={`day${d === today ? ' day--today' : ''}${d === focus ? ' day--focus' : ''}`}>
@@ -147,12 +155,13 @@ export function RecipeView({ data, date }: { data: ApiPlan; date: string }) {
       </div>
     );
   }
-  const r = recipeOf(meal);
+  const r = recipeOf(meal, data);
   if (!r) {
     return (
       <div class="empty">
         <h1>Rezept liegt in Tandoor</h1>
-        <p class="muted">Dieses Gericht verweist nur auf ein Tandoor-Rezept. Das Nachladen kommt mit der Tandoor-Anbindung.</p>
+        <p class="muted">Dieses Gericht verweist nur auf ein Tandoor-Rezept, und die Kopie konnte noch nicht geladen werden (Tandoor nicht erreichbar?).</p>
+        {tandoorUrl(data, meal) && <p><a class="btn" href={tandoorUrl(data, meal)!} target="_blank" rel="noopener">In Tandoor öffnen ↗</a></p>}
         <a class="btn btn--primary" href="#/">Zur Wochenübersicht</a>
       </div>
     );
@@ -179,7 +188,10 @@ export function RecipeView({ data, date }: { data: ApiPlan; date: string }) {
             {eatersText(meal) && <span class="badge">👪 {eatersText(meal)}</span>}
           </div>
         </div>
-        <a class="btn btn--primary" href={`#/kochen/${date}`}>Kochmodus</a>
+        <div class="actions actions--end">
+          {tandoorUrl(data, meal) && <a class="btn" href={tandoorUrl(data, meal)!} target="_blank" rel="noopener">In Tandoor öffnen ↗</a>}
+          <a class="btn btn--primary" href={`#/kochen/${date}`}>Kochmodus</a>
+        </div>
       </header>
 
       {notes.map((n, i) => (
@@ -456,5 +468,20 @@ export function ImportView({ onSaved }: { onSaved: () => void }) {
         </ul>
       )}
     </section>
+  );
+}
+
+const SYNC_TEXT: Record<string, string> = { pending: 'wartet', failed: 'fehlgeschlagen', planned: 'noch nicht geschrieben (Trockenlauf)' };
+
+/** Zeigt, ob Rezepte noch nach Tandoor übertragen werden müssen. Nichts, wenn alles erledigt oder die Anbindung aus ist. */
+export function TandoorStatus({ data }: { data: ApiPlan }) {
+  if (!data.tandoor?.enabled) return null;
+  const open = Object.values(data.state).filter((s) => s.sync !== 'synced');
+  if (open.length === 0) return <p class="muted tandoor-status" data-testid="tandoor-status">Tandoor: alle Rezepte übertragen ✓</p>;
+  const kinds = [...new Set(open.map((s) => SYNC_TEXT[s.sync ?? 'pending'] ?? 'wartet'))].join(', ');
+  return (
+    <p class="note tandoor-status" data-testid="tandoor-status" role="status">
+      Tandoor: {open.length} {open.length === 1 ? 'Gericht' : 'Gerichte'} noch nicht übertragen ({kinds}). Die App funktioniert trotzdem; die Übertragung wird wiederholt.
+    </p>
   );
 }
