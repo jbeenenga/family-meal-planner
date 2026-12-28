@@ -1,0 +1,94 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://planner.example.com/schema/plan.v1.json",
+  "title": "Wochenplan",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "weekStart", "meals"],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "weekStart": { "type": "string", "format": "date", "description": "Montag der Woche, YYYY-MM-DD" },
+    "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+    "notes": { "type": "array", "maxItems": 50, "items": { "$ref": "#/$defs/note" } },
+    "meals": { "type": "array", "minItems": 1, "maxItems": 21, "items": { "$ref": "#/$defs/meal" } },
+    "shoppingList": { "type": "array", "maxItems": 300, "items": { "$ref": "#/$defs/shoppingItem" } }
+  },
+  "$defs": {
+    "note": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["text"],
+      "properties": {
+        "date": { "type": ["string", "null"], "format": "date", "description": "null = gilt für die ganze Woche" },
+        "text": { "type": "string", "minLength": 1, "maxLength": 500 }
+      }
+    },
+    "meal": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["date", "mealType", "recipe"],
+      "properties": {
+        "date": { "type": "string", "format": "date" },
+        "mealType": { "enum": ["lunch"] },
+        "eaters": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["adults", "children"],
+          "properties": {
+            "adults": { "type": "integer", "minimum": 0, "maximum": 30 },
+            "children": { "type": "integer", "minimum": 0, "maximum": 30 }
+          }
+        },
+        "recipe": { "type": "object", "if": { "required": ["key"] }, "then": { "$ref": "#/$defs/recipeFull" }, "else": { "$ref": "#/$defs/recipeRef" } }
+      }
+    },
+    "recipeRef": {
+      "description": "Nur Verweis auf ein vorhandenes Tandoor-Rezept; die App lädt es nach.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["tandoorRecipeId"],
+      "properties": {
+        "tandoorRecipeId": { "type": "integer", "minimum": 1 }
+      }
+    },
+    "recipeFull": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["key", "name", "diet", "servings", "ingredients", "steps"],
+      "properties": {
+        "key": { "type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$", "maxLength": 100, "description": "Stabile Kennung (Slug)" },
+        "tandoorRecipeId": { "type": ["integer", "null"], "minimum": 1 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "diet": { "enum": ["vegetarian", "fish", "meat"] },
+        "servings": { "type": "number", "exclusiveMinimum": 0, "maximum": 100 },
+        "totalMinutes": { "type": ["integer", "null"], "minimum": 1, "maximum": 1440 },
+        "ingredients": { "type": "array", "minItems": 1, "maxItems": 100, "items": { "$ref": "#/$defs/ingredient" } },
+        "steps": { "type": "array", "minItems": 1, "maxItems": 60, "items": { "type": "string", "minLength": 1, "maxLength": 1000 } },
+        "variant": { "type": ["string", "null"], "maxLength": 1000 }
+      }
+    },
+    "ingredient": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name"],
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "amount": { "type": ["number", "null"], "minimum": 0 },
+        "amountMax": { "type": "number", "minimum": 0, "description": "Obergrenze bei Bereichen, z. B. 1 bis 2 EL" },
+        "unit": { "type": ["string", "null"], "maxLength": 40 },
+        "group": { "type": "string", "minLength": 1, "maxLength": 80 }
+      }
+    },
+    "shoppingItem": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "pantry"],
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "quantity": { "type": ["string", "null"], "maxLength": 60 },
+        "department": { "type": ["string", "null"], "maxLength": 60 },
+        "pantry": { "type": "boolean", "description": "true = vermutlich im Haus" }
+      }
+    }
+  }
+}
