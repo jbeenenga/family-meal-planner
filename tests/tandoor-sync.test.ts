@@ -1,0 +1,111 @@
+import { readFileSync } from 'node:fs';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { PlanService } from '../src/domain/planService.js';
+import type { RecipeFull, WeekPlan } from '../src/domain/types.js';
+import { openDb, type Db } from '../src/store/db.js';
+import { MockTandoor } from '../src/tandoor/mock.js';
+import { TandoorSync } from '../src/tandoor/sync.js';
+
+const example = (): WeekPlan => JSON.parse(readFileSync(new URL('../beispielplan.json', import.meta.url), 'utf8'));
+const W = '2027-01-04';
+
+let db: Db;
+let plans: PlanService;
+let tandoor: MockTandoor;
+const sync = (o = { write: true, mealPlan: true }) => new TandoorSync(db, plans, tandoor, o);
+
+beforeEach(() => {
+  db = openDb(':memory:');
+  plans = new PlanService(db);
+  tandoor = new MockTandoor();
+  plans.import(example());
+});
+
+describe('Tandoor-Abgleich (Mock)', () => {
+  it('legt Rezepte an, verknüpft sie und trägt den Essensplan ein', async () => {
+    const r = await sync().syncWeek(W);
+    expect(r.every((m) => m.state === 'synced')).toBe(true);
+    expect(tandoor.recipes.size).toBe(7);
+    expect(tandoor.mealPlan.size).toBe(7);
+    expect(plans.get(W)!.state['2027-01-04|lunch']?.tandoorRecipeId).toBe(100);
+  });
+
+  it('zweiter Lauf erzeugt keine Dubletten', async () => {
+    await sync().syncWeek(W);
+    tandoor.calls = [];
+    await sync().syncWeek(W);
+    expect(tandoor.calls).toEqual([]);
+    expect(tandoor.recipes.size).toBe(7);
+    expect(tandoor.mealPlan.size).toBe(7);
+  });
+
+  it('erneuter Import derselben Woche erzeugt keine doppelten Einträge', async () => {
+    await sync().syncWeek(W);
+    plans.import(example());
+    await sync().syncWeek(W);
+    expect(tandoor.recipes.size).toBe(7);
+    expect(tandoor.mealPlan.size).toBe(7);
+  });
+
+  it('verknüpft ein vorhandenes Rezept statt ein neues anzulegen (auch von Hand angelegt)', async () => {
+    const p = example();
+    const first = p.meals[0]!.recipe as { key: string; name: string };
+    tandoor.recipes.set(7, { recipe: { ...(p.meals[0]!.recipe as RecipeFull) }, key: undefined });
+    await sync().syncWeek(W); // findet über den Namen
+    expect(tandoor.calls.filter((c) => c === `create:${first.key}`)).toEqual([]);
+    expect(plans.get(W)!.state['2027-01-04|lunch']?.tandoorRecipeId).toBe(7);
+  });
+
+  it('überschreibt ein von Hand geändertes Rezept nie', async () => {
+    await sync().syncWeek(W);
+    const edited = { ...tandoor.recipes.get(100)!.recipe, steps: ['Von Hand geändert'] };
+    tandoor.recipes.set(100, { recipe: edited, key: tandoor.recipes.get(100)!.key });
+    plans.import(example());
+    await sync().syncWeek(W);
+    expect(tandoor.recipes.get(100)!.recipe.steps).toEqual(['Von Hand geändert']);
+  });
+
+  it('Tandoor nicht erreichbar: Import gelingt, Status sichtbar, später wiederholbar', async () => {
+    tandoor.down = true;
+    const r = await sync().syncWeek(W);
+    expect(r.every((m) => m.state === 'failed')).toBe(true);
+    expect(plans.get(W)).not.toBeNull();
+    expect(sync().status()).toMatchObject({ failed: 7, synced: 0, lastError: 'Tandoor nicht erreichbar' });
+    tandoor.down = false;
+    await sync().syncWeek(W);
+    expect(sync().status()).toMatchObject({ failed: 0, synced: 7 });
+  });
+
+  it('Trockenlauf schreibt nichts nach Tandoor und meldet geplante Aktionen', async () => {
+    const r = await sync({ write: false, mealPlan: true }).syncWeek(W);
+    expect(r[0]).toMatchObject({ state: 'planned', actions: expect.arrayContaining(['Würde Rezept anlegen']) });
+    expect(tandoor.recipes.size).toBe(0);
+    expect(tandoor.mealPlan.size).toBe(0);
+  });
+
+  it('Essensplan lässt sich per Konfiguration abschalten', async () => {
+    await sync({ write: true, mealPlan: false }).syncWeek(W);
+    expect(tandoor.recipes.size).toBe(7);
+    expect(tandoor.mealPlan.size).toBe(0);
+  });
+
+  it('Gericht nur mit tandoorRecipeId: kein Anlegen, nur Essensplan', async () => {
+    const p = example();
+    p.meals[0]!.recipe = { tandoorRecipeId: 55 };
+    plans.import(p);
+    tandoor.recipes.set(55, { recipe: example().meals[0]!.recipe as RecipeFull });
+    await sync().syncWeek(W);
+    expect(tandoor.calls).not.toContain('create:dinkelnudeln-mit-lachs-und-spinat');
+    expect(plans.get(W)!.state['2027-01-04|lunch']?.tandoorRecipeId).toBe(55);
+  });
+
+  it('geändertes Gericht wird neu abgeglichen', async () => {
+    await sync().syncWeek(W);
+    const p = example();
+    (p.meals[1]!.recipe as { name: string; key: string }).key = 'neues-gericht';
+    (p.meals[1]!.recipe as { name: string }).name = 'Neues Gericht';
+    plans.import(p);
+    await sync().syncWeek(W);
+    expect(tandoor.recipes.size).toBe(8);
+  });
+});

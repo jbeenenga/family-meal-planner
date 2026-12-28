@@ -1,0 +1,131 @@
+import type { Db } from '../store/db.js';
+import { isRecipeRef } from '../domain/types.js';
+import { recipeHash, type PlanService } from '../domain/planService.js';
+import type { TandoorPort } from './port.js';
+
+export type SyncState = 'synced' | 'pending' | 'failed' | 'planned';
+
+export interface SyncOptions {
+  /** false = nur lesen und melden, was passieren würde (Trockenlauf) */
+  write: boolean;
+  mealPlan: boolean;
+}
+
+export interface MealSyncResult {
+  date: string;
+  state: SyncState;
+  tandoorRecipeId: number | null;
+  actions: string[];
+  error?: string;
+}
+
+/** Fehlertexte dürfen keine Geheimnisse enthalten: nur die Meldung, gekürzt, ohne Header/URL-Parameter. */
+function safeMessage(e: unknown): string {
+  const m = e instanceof Error ? e.message : String(e);
+  return m.replace(/(token|bearer|authorization)[^\s]*/gi, '[entfernt]').slice(0, 300);
+}
+
+export class TandoorSync {
+  constructor(
+    private readonly db: Db,
+    private readonly plans: PlanService,
+    private readonly tandoor: TandoorPort,
+    private readonly opts: SyncOptions,
+    private readonly now: () => Date = () => new Date(),
+  ) {}
+
+  async syncWeek(weekStart: string): Promise<MealSyncResult[]> {
+    const stored = this.plans.get(weekStart);
+    if (!stored) return [];
+    const results: MealSyncResult[] = [];
+    for (const meal of stored.plan.meals) {
+      const slot = [weekStart, meal.date, meal.mealType] as const;
+      const hash = recipeHash(meal);
+      const prev = this.db.prepare('SELECT * FROM tandoor_sync WHERE week_start=? AND date=? AND meal_type=?').get(...slot) as
+        | { recipe_hash: string; state: string; mealplan_id: number | null; attempts: number }
+        | undefined;
+      const unchanged = prev?.recipe_hash === hash;
+      if (unchanged && prev.state === 'synced') {
+        const id = this.recipeIdOf(slot);
+        results.push({ date: meal.date, state: 'synced', tandoorRecipeId: id, actions: [] });
+        continue;
+      }
+      const res: MealSyncResult = { date: meal.date, state: 'pending', tandoorRecipeId: this.recipeIdOf(slot), actions: [] };
+      try {
+        let id = res.tandoorRecipeId;
+        if (isRecipeRef(meal.recipe)) {
+          id = meal.recipe.tandoorRecipeId;
+        } else if (id == null) {
+          const found = await this.tandoor.findRecipe({ key: meal.recipe.key, name: meal.recipe.name });
+          if (found) {
+            id = found.id;
+            res.actions.push(`Vorhandenes Rezept ${id} verknüpft`);
+          } else if (this.opts.write) {
+            id = (await this.tandoor.createRecipe(meal.recipe)).id;
+            res.actions.push(`Rezept ${id} angelegt`);
+          } else {
+            res.actions.push('Würde Rezept anlegen');
+          }
+        }
+        if (id != null) {
+          this.db.prepare('UPDATE meal_state SET tandoor_recipe_id=? WHERE week_start=? AND date=? AND meal_type=?').run(id, ...slot);
+          res.tandoorRecipeId = id;
+        }
+        let mealplanId: number | null = unchanged ? (prev?.mealplan_id ?? null) : null;
+        if (this.opts.mealPlan && id != null && mealplanId == null) {
+          if (this.opts.write) {
+            const servings = isRecipeRef(meal.recipe) ? (meal.eaters ? meal.eaters.adults + meal.eaters.children : 1) : meal.recipe.servings;
+            mealplanId = (
+              await this.tandoor.ensureMealPlanEntry({
+                recipeId: id,
+                recipeName: isRecipeRef(meal.recipe) ? `Rezept ${id}` : meal.recipe.name,
+                date: meal.date,
+                servings,
+              })
+            ).id;
+            res.actions.push('Im Essensplan eingetragen');
+          } else {
+            res.actions.push('Würde in den Essensplan eintragen');
+          }
+        }
+        const complete = id != null && (!this.opts.mealPlan || mealplanId != null);
+        res.state = complete ? 'synced' : this.opts.write ? 'pending' : 'planned';
+        this.save(slot, hash, res.state, id, mealplanId, 0, null);
+      } catch (e) {
+        res.state = 'failed';
+        res.error = safeMessage(e);
+        this.save(slot, hash, 'failed', res.tandoorRecipeId, unchanged ? (prev?.mealplan_id ?? null) : null, (unchanged ? (prev?.attempts ?? 0) : 0) + 1, res.error);
+      }
+      results.push(res);
+    }
+    return results;
+  }
+
+  private recipeIdOf(slot: readonly [string, string, string]): number | null {
+    const r = this.db.prepare('SELECT tandoor_recipe_id AS id FROM meal_state WHERE week_start=? AND date=? AND meal_type=?').get(...slot) as
+      | { id: number | null }
+      | undefined;
+    return r?.id ?? null;
+  }
+
+  private save(slot: readonly [string, string, string], hash: string, state: string, id: number | null, mp: number | null, attempts: number, err: string | null) {
+    this.db
+      .prepare(
+        `INSERT INTO tandoor_sync (week_start,date,meal_type,recipe_hash,state,tandoor_recipe_id,mealplan_id,attempts,last_error,updated_at)
+         VALUES (?,?,?,?,?,?,?,?,?,?)
+         ON CONFLICT(week_start,date,meal_type) DO UPDATE SET recipe_hash=excluded.recipe_hash,state=excluded.state,tandoor_recipe_id=excluded.tandoor_recipe_id,
+           mealplan_id=excluded.mealplan_id,attempts=excluded.attempts,last_error=excluded.last_error,updated_at=excluded.updated_at`,
+      )
+      .run(slot[0], slot[1], slot[2], hash, state, id, mp, attempts, err, this.now().toISOString());
+  }
+
+  /** Offene Übertragungen aller Wochen (für die Statusanzeige und die Wiederholung). */
+  status(): { pending: number; failed: number; planned: number; synced: number; lastError: string | null } {
+    const rows = this.db.prepare('SELECT state, COUNT(*) AS n FROM tandoor_sync GROUP BY state').all() as { state: string; n: number }[];
+    const n = (s: string) => rows.find((r) => r.state === s)?.n ?? 0;
+    const e = this.db.prepare("SELECT last_error FROM tandoor_sync WHERE state='failed' ORDER BY updated_at DESC LIMIT 1").get() as
+      | { last_error: string }
+      | undefined;
+    return { pending: n('pending'), failed: n('failed'), planned: n('planned'), synced: n('synced'), lastError: e?.last_error ?? null };
+  }
+}

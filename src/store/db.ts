@@ -28,6 +28,21 @@ const MIGRATIONS: string[] = [
     PRIMARY KEY (week_start, date, meal_type)
   );
   `,
+  `
+  CREATE TABLE tandoor_sync (
+    week_start TEXT NOT NULL,
+    date TEXT NOT NULL,
+    meal_type TEXT NOT NULL,
+    recipe_hash TEXT NOT NULL,
+    state TEXT NOT NULL,
+    tandoor_recipe_id INTEGER,
+    mealplan_id INTEGER,
+    attempts INTEGER NOT NULL DEFAULT 0,
+    last_error TEXT,
+    updated_at TEXT NOT NULL,
+    PRIMARY KEY (week_start, date, meal_type)
+  );
+  `,
 ];
 
 export function openDb(path: string): Db {
