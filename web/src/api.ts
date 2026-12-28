@@ -66,6 +66,49 @@ export async function loadWeek(weekStart: string | 'current'): Promise<LoadResul
   }
 }
 
+export interface ShoppingPreviewItem {
+  name: string;
+  quantity: string | null;
+  department: string | null;
+  status: 'new' | 'on_list' | 'sent';
+  existing: string | null;
+}
+
+export interface ShoppingPreview {
+  enabled: boolean;
+  write: boolean;
+  listError: string | null;
+  items: ShoppingPreviewItem[];
+}
+
+export interface SendOutcome {
+  ok: boolean;
+  message?: string;
+  dryRun?: boolean;
+  sent?: string[];
+  skipped?: { name: string; reason: string }[];
+  failed?: { name: string; error: string }[];
+}
+
+export async function loadShoppingPreview(weekStart: string): Promise<ShoppingPreview | null> {
+  try {
+    const r = await fetch(`/api/shopping/${weekStart}`);
+    return r.ok ? ((await r.json()) as ShoppingPreview) : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function sendToBring(weekStart: string, items: string[]): Promise<SendOutcome> {
+  try {
+    const r = await fetch(`/api/shopping/${weekStart}/send`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ items }) });
+    const body = (await r.json()) as SendOutcome & { message?: string };
+    return r.ok ? { ...body, ok: true } : { ok: false, message: body.message ?? `Fehler ${r.status}` };
+  } catch {
+    return { ok: false, message: 'Server nicht erreichbar.' };
+  }
+}
+
 export interface ImportOutcome {
   ok: boolean;
   status: number;

@@ -6,6 +6,8 @@ import { validatePlan } from '../domain/validate.js';
 import { openDb } from '../store/db.js';
 import { TandoorClient } from '../tandoor/client.js';
 import { TandoorSync } from '../tandoor/sync.js';
+import { HaShopping } from '../shopping/ha.js';
+import { ShoppingService } from '../shopping/service.js';
 import { buildApp } from './app.js';
 
 const config = loadConfig();
@@ -38,8 +40,17 @@ if (config.tandoorEnabled) {
   }
 }
 
+let shopping: ShoppingService | undefined;
+if (config.haEnabled) {
+  if (!config.haUrl || !config.haToken) {
+    console.error('HA_ENABLED ist gesetzt, aber HA_URL oder HA_TOKEN fehlt. Bring! bleibt aus.');
+  } else {
+    shopping = new ShoppingService(db, service, new HaShopping({ baseUrl: config.haUrl, token: config.haToken, entityId: config.haTodoEntity, allowWrite: config.haWrite }), config.haWrite);
+  }
+}
+
 const webRoot = fileURLToPath(new URL('../../web/dist', import.meta.url));
-const app = buildApp({ config, service, webRoot, tandoor, logger: true });
+const app = buildApp({ config, service, webRoot, tandoor, shopping, logger: true });
 
 // Offene Übertragungen regelmäßig wiederholen (Tandoor war evtl. nicht erreichbar)
 if (tandoor) {

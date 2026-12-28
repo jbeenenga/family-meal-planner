@@ -90,3 +90,23 @@ test('Import-Rückfallseite: Prüfen, dann Speichern; ungültiger Plan nennt den
   await expect(page.getByRole('alert')).toContainText('/weekStart');
   await expect(page.getByRole('button', { name: 'Speichern' })).toBeDisabled();
 });
+
+test('Bring!: Vorschau, Abwahl, schon vorhandene Artikel, doppeltes Senden', async ({ page }, info) => {
+  await page.goto('/?heute=2027-01-06#/einkauf');
+  await page.getByRole('button', { name: 'An Bring! senden' }).click();
+  const box = page.locator('.bring__box');
+  await expect(box).toContainText('steht schon auf der Liste');
+  const milch = box.getByRole('checkbox', { name: /Milch/ });
+  await expect(milch).toBeDisabled();
+  await box.getByRole('checkbox', { name: /Butter/ }).uncheck();
+  await page.screenshot({ path: `test-results/bring-${info.project.name}.png`, fullPage: true });
+  const send = box.getByRole('button', { name: /senden$/ });
+  await send.click();
+  await expect(box.getByRole('status')).toContainText('gesendet');
+  await expect(box.getByRole('status')).not.toContainText('Probelauf');
+  // Gesendetes ist gesperrt und markiert; nur das Abgewählte (Butter) bleibt wählbar
+  await expect(box.getByRole('checkbox', { name: /Eier/ })).toBeDisabled();
+  await expect(box.getByRole('checkbox', { name: /Butter/ })).toBeEnabled();
+  await expect(box.getByRole('button', { name: /^1 Artikel senden/ })).toBeEnabled();
+  await expect(box.locator('.bring__tag', { hasText: 'schon gesendet' }).first()).toBeVisible();
+});

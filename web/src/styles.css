@@ -179,3 +179,6 @@ textarea { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: .85
 @media (max-width: 700px) { html { font-size: 18px; } .main { padding: .8rem 1rem 2rem; } .btn__label { display: none; } .topbar { padding: .4rem .8rem; gap: .4rem; } .hero { padding: 1.4rem; } }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
 @media print { .topbar, .timerdock { display: none; } }
+.bring { margin: 1rem 0; }
+.bring__box { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 1rem 1.3rem; }
+.bring__tag { color: var(--muted); font-size: .85rem; }

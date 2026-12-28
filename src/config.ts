@@ -10,6 +10,11 @@ export interface Config {
   tandoorMealPlan: boolean;
   tandoorMealType: string;
   haEnabled: boolean;
+  haUrl: string;
+  haToken: string;
+  haTodoEntity: string;
+  /** false = Probelauf: nichts wird an Bring! gesendet */
+  haWrite: boolean;
 }
 
 const bool = (v: string | undefined, d = false) => (v === undefined || v === '' ? d : ['1', 'true', 'yes'].includes(v.toLowerCase()));
@@ -26,5 +31,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     tandoorMealPlan: bool(env.TANDOOR_MEALPLAN_ENABLED, true),
     tandoorMealType: env.TANDOOR_MEAL_TYPE ?? 'Mittagessen',
     haEnabled: bool(env.HA_ENABLED),
+    haUrl: env.HA_URL ?? '',
+    haToken: env.HA_TOKEN ?? '',
+    haTodoEntity: env.HA_TODO_ENTITY ?? 'todo.einkaufen',
+    haWrite: bool(env.HA_WRITE),
   };
 }

@@ -50,6 +50,16 @@ const MIGRATIONS: string[] = [
     fetched_at TEXT NOT NULL
   );
   `,
+  `
+  CREATE TABLE bring_sent (
+    week_start TEXT NOT NULL,
+    name_key TEXT NOT NULL,
+    name TEXT NOT NULL,
+    quantity TEXT,
+    sent_at TEXT NOT NULL,
+    PRIMARY KEY (week_start, name_key)
+  );
+  `,
 ];
 
 export function openDb(path: string): Db {

@@ -1,5 +1,6 @@
 import { useState } from 'preact/hooks';
-import { sendPlan, type ApiPlan, type ImportOutcome } from './api';
+import { loadShoppingPreview, sendPlan, sendToBring, type ApiPlan, type ImportOutcome, type SendOutcome, type ShoppingPreview } from './api';
+import { useEffect } from 'preact/hooks';
 import { isRecipeRef, type Meal, type RecipeFull, type ShoppingItem } from '../../src/domain/types';
 import { addDays, formatAmount, longDate, useCheckSet, weekdayName, weekdayShort, weekTitle } from './util';
 
@@ -287,6 +288,7 @@ export function ShoppingView({ data }: { data: ApiPlan }) {
   return (
     <section class="shopping">
       <h1>Einkauf <small>{weekTitle(data.weekStart)}</small></h1>
+      <BringPanel weekStart={data.weekStart} />
       <div class="tabs" role="tablist">
         <button role="tab" aria-selected={tab === 'buy'} class="tab" onClick={() => setTab('buy')}>
           Kaufen <span class="tab__count">{open} offen</span>
@@ -483,5 +485,94 @@ export function TandoorStatus({ data }: { data: ApiPlan }) {
     <p class="note tandoor-status" data-testid="tandoor-status" role="status">
       Tandoor: {open.length} {open.length === 1 ? 'Gericht' : 'Gerichte'} noch nicht übertragen ({kinds}). Die App funktioniert trotzdem; die Übertragung wird wiederholt.
     </p>
+  );
+}
+
+const REASON: Record<string, string> = { on_list: 'steht schon auf der Liste', sent: 'wurde schon gesendet', unknown: 'unbekannter Artikel' };
+
+/** Senden an Bring!: erst Vorschau mit Abwahl, dann bewusst abschicken. Nie automatisch. */
+function BringPanel({ weekStart }: { weekStart: string }) {
+  const [pv, setPv] = useState<ShoppingPreview | null>(null);
+  const [open, setOpen] = useState(false);
+  const [pick, setPick] = useState<Set<string>>(new Set());
+  const [busy, setBusy] = useState(false);
+  const [out, setOut] = useState<SendOutcome | null>(null);
+
+  const refresh = async () => {
+    const p = await loadShoppingPreview(weekStart);
+    setPv(p);
+    if (p) setPick(new Set(p.items.filter((i) => i.status === 'new').map((i) => i.name)));
+  };
+  useEffect(() => {
+    void loadShoppingPreview(weekStart).then(setPv);
+  }, [weekStart]);
+
+  if (!pv?.enabled) return null;
+  const toggle = (n: string) =>
+    setPick((s) => {
+      const x = new Set(s);
+      if (x.has(n)) x.delete(n);
+      else x.add(n);
+      return x;
+    });
+
+  const send = async () => {
+    setBusy(true);
+    const o = await sendToBring(weekStart, [...pick]);
+    setBusy(false);
+    setOut(o);
+    if (o.ok) await refresh();
+  };
+
+  return (
+    <section class="bring" aria-label="An Bring! senden">
+      {!open ? (
+        <button
+          class="btn btn--primary"
+          onClick={async () => {
+            setOut(null);
+            await refresh();
+            setOpen(true);
+          }}
+        >
+          An Bring! senden
+        </button>
+      ) : (
+        <div class="bring__box">
+          <h2>An Bring! senden</h2>
+          {!pv.write && <p class="note" role="note">Probelauf: Es wird nichts an Bring! gesendet.</p>}
+          {pv.listError && <p class="msg msg--err" role="alert">Die Bring!-Liste ist gerade nicht lesbar ({pv.listError}). Senden ist gesperrt.</p>}
+          <ul class="checklist">
+            {pv.items.map((i) => (
+              <li key={i.name}>
+                <label class={i.status !== 'new' ? 'check check--done' : 'check'}>
+                  <input type="checkbox" disabled={i.status !== 'new' || !!pv.listError} checked={pick.has(i.name)} onChange={() => toggle(i.name)} />
+                  <span class="check__amount">{i.quantity ?? ''}</span>
+                  <span class="check__text">
+                    {i.name}
+                    {i.status === 'on_list' && <em class="bring__tag"> steht schon auf der Liste{i.existing ? ` (${i.existing})` : ''}</em>}
+                    {i.status === 'sent' && <em class="bring__tag"> schon gesendet</em>}
+                  </span>
+                </label>
+              </li>
+            ))}
+          </ul>
+          <div class="actions">
+            <button class="btn btn--primary" disabled={busy || pick.size === 0 || !!pv.listError} onClick={() => void send()}>
+              {pick.size} {pick.size === 1 ? 'Artikel' : 'Artikel'} senden
+            </button>
+            <button class="btn" onClick={() => setOpen(false)}>Schließen</button>
+          </div>
+          {out && !out.ok && <p class="msg msg--err" role="alert">{out.message}</p>}
+          {out?.ok && (
+            <div class="msg msg--ok" role="status">
+              {out.dryRun ? 'Probelauf: ' : ''}{out.sent?.length ?? 0} Artikel {out.dryRun ? 'wären gesendet worden' : 'gesendet'}.
+              {(out.skipped?.length ?? 0) > 0 && <> Übersprungen: {out.skipped!.map((s) => `${s.name} (${REASON[s.reason] ?? s.reason})`).join(', ')}.</>}
+              {(out.failed?.length ?? 0) > 0 && <> Fehlgeschlagen: {out.failed!.map((f) => f.name).join(', ')}.</>}
+            </div>
+          )}
+        </div>
+      )}
+    </section>
   );
 }

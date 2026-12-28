@@ -7,6 +7,7 @@ import { todayInBerlin, weekStartOf, parseDate } from '../domain/dates.js';
 import { PlanService } from '../domain/planService.js';
 import { formatIssues, planSchema, validatePlan } from '../domain/validate.js';
 import type { TandoorSync } from '../tandoor/sync.js';
+import type { ShoppingService } from '../shopping/service.js';
 
 export interface AppOptions {
   config: Config;
@@ -14,6 +15,8 @@ export interface AppOptions {
   webRoot?: string;
   /** Tandoor-Anbindung; fehlt sie, ist sie aus */
   tandoor?: { sync: TandoorSync; baseUrl: string; write: boolean };
+  /** Bring!-Anbindung über Home Assistant; fehlt sie, ist sie aus */
+  shopping?: ShoppingService;
   logger?: boolean;
   now?: () => Date;
 }
@@ -45,6 +48,37 @@ export function buildApp(opts: AppOptions): FastifyInstance {
     const results: Record<string, unknown> = {};
     for (const w of weeks) results[w] = await opts.tandoor.sync.syncWeek(w);
     return { ...tandoorMeta(), ...opts.tandoor.sync.status(), results };
+  });
+
+  app.get<{ Params: { weekStart: string } }>('/api/shopping/:weekStart', async (req, reply) => {
+    if (!parseDate(req.params.weekStart)) return reply.code(400).send({ error: 'bad_date', message: 'Ungültiges Datum, erwartet YYYY-MM-DD.' });
+    if (!opts.shopping?.enabled) return { enabled: false, write: false, listError: null, weekStart: req.params.weekStart, items: [] };
+    const pv = await opts.shopping.preview(req.params.weekStart);
+    if (!pv) return reply.code(404).send({ error: 'no_plan', message: 'Für diese Woche gibt es keinen Plan.' });
+    return pv;
+  });
+
+  app.post<{ Params: { weekStart: string }; Body: { items?: unknown } }>('/api/shopping/:weekStart/send', async (req, reply) => {
+    if (!parseDate(req.params.weekStart)) return reply.code(400).send({ error: 'bad_date', message: 'Ungültiges Datum, erwartet YYYY-MM-DD.' });
+    const names = (req.body as { items?: unknown } | null)?.items;
+    if (!Array.isArray(names) || !names.every((n) => typeof n === 'string') || names.length > 300) {
+      return reply.code(400).send({ error: 'bad_request', message: 'Erwartet { "items": ["Artikelname", …] }.' });
+    }
+    if (!opts.shopping) return reply.code(404).send({ error: 'disabled', message: 'Die Bring!-Anbindung ist abgeschaltet.' });
+    const r = await opts.shopping.send(req.params.weekStart, names as string[]);
+    if ('error' in r) return reply.code(r.error === 'busy' ? 409 : r.error === 'no_plan' ? 404 : r.error === 'disabled' ? 404 : 502).send(r);
+    req.log.info({ week: req.params.weekStart, sent: r.sent.length, failed: r.failed.length, dryRun: r.dryRun }, 'bring send');
+    return r;
+  });
+
+  app.post('/api/shopping/test-item', async (req, reply) => {
+    if (!opts.shopping?.enabled) return reply.code(404).send({ error: 'disabled', message: 'Die Bring!-Anbindung ist abgeschaltet.' });
+    if (!config.importToken || !tokenOk(req, config.importToken)) return reply.code(401).send({ error: 'unauthorized', message: 'Token fehlt oder ist falsch.' });
+    try {
+      return await opts.shopping.sendTestItem();
+    } catch (e) {
+      return reply.code(502).send({ error: 'ha_error', message: e instanceof Error ? e.message : 'Fehler' });
+    }
   });
 
   app.get('/api/schema', async () => planSchema);

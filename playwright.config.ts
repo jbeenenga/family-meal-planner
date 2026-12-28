@@ -13,11 +13,14 @@ export default defineConfig({
     { name: 'ipad-quer', use: { ...devices['iPad (gen 7) landscape'] } },
     { name: 'ipad-hoch', use: { ...devices['iPad (gen 7)'] } },
   ],
-  webServer: {
+  webServer: [
+    { command: 'node e2e/fake-ha.mjs', url: 'http://127.0.0.1:3101/api/services/x', reuseExistingServer: false, ignoreHTTPSErrors: true, timeout: 15_000, gracefulShutdown: { signal: 'SIGTERM', timeout: 1000 } },
+    {
     command: 'node --import tsx src/server/index.ts',
     url: `http://localhost:${PORT}/health`,
     reuseExistingServer: false,
-    env: { PORT: String(PORT), DATABASE_PATH: './data/e2e.db', IMPORT_TOKEN: 'e2e-token', SEED_EXAMPLE: 'true' },
+    env: { PORT: String(PORT), DATABASE_PATH: ':memory:', IMPORT_TOKEN: 'e2e-token', SEED_EXAMPLE: 'true', HA_ENABLED: 'true', HA_URL: 'http://127.0.0.1:3101', HA_TOKEN: 'fake-ha-token', HA_WRITE: 'true' },
     timeout: 30_000,
-  },
+    },
+  ],
 });
