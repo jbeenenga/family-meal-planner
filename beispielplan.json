@@ -424,7 +424,8 @@
           {
             "name": "Apfelmus",
             "amount": null,
-            "unit": null
+            "unit": null,
+            "step": 5
           },
           {
             "name": "Rapsöl",
@@ -587,7 +588,8 @@
           {
             "name": "Mozzarella",
             "amount": 2,
-            "unit": "Kugeln"
+            "unit": "Kugeln",
+            "step": 4
           },
           {
             "name": "geriebener Käse",
@@ -597,17 +599,20 @@
           {
             "name": "Paprika",
             "amount": 1,
-            "unit": null
+            "unit": null,
+            "step": 4
           },
           {
             "name": "Mais",
             "amount": 1,
-            "unit": "kleine Dose"
+            "unit": "kleine Dose",
+            "step": 4
           },
           {
             "name": "Oliven ohne Stein",
             "amount": null,
-            "unit": null
+            "unit": null,
+            "step": 4
           },
           {
             "name": "Oregano",

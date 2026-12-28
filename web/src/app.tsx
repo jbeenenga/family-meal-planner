@@ -74,7 +74,7 @@ export function App() {
       {!cooking && (
         <header class="topbar">
           <a class="brand" href="#/">
-            <span class="brand__mark" aria-hidden="true">◐</span> Wochentisch
+            <span class="brand__mark" aria-hidden="true">◐</span> Wochenplaner
           </a>
           <nav class="nav" aria-label="Hauptnavigation">
             <a href="#/" aria-current={route === 'heute' || route === 'woche' ? 'page' : undefined}>Woche</a>

@@ -1,6 +1,6 @@
 {
-  "name": "Wochentisch",
-  "short_name": "Wochentisch",
+  "name": "Wochenplaner",
+  "short_name": "Wochenplaner",
   "description": "Der Mittagsplan der Familie",
   "lang": "de",
   "start_url": "/",

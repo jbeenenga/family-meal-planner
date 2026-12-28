@@ -1,6 +1,6 @@
 // Service Worker: App-Hülle aus dem Cache, Pläne zuerst aus dem Netz, sonst zuletzt geladener Stand.
-const SHELL = 'wochentisch-shell-v1';
-const DATA = 'wochentisch-data-v1';
+const SHELL = 'wochenplaner-shell-v1';
+const DATA = 'wochenplaner-data-v1';
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(SHELL).then((c) => c.addAll(['/', '/manifest.webmanifest', '/icon.svg'])).then(() => self.skipWaiting()));

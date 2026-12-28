@@ -6,6 +6,8 @@ export interface Ingredient {
   amountMax?: number;
   unit?: string | null;
   group?: string;
+  /** Schritt (ab 1), in dem die Zutat gebraucht wird. Fehlt er, ordnet die App sie über den Schritttext zu. */
+  step?: number;
 }
 
 export interface RecipeFull {

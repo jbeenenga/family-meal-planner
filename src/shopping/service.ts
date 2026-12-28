@@ -111,7 +111,7 @@ export class ShoppingService {
   /** Testartikel für den ersten echten Lauf: zeigt, wie Bring! Name und Menge darstellt. */
   async sendTestItem(): Promise<{ dryRun: boolean }> {
     if (!this.port) throw new Error('Die Bring!-Anbindung ist abgeschaltet.');
-    if (this.write) await this.port.addItem('Wochentisch Test', '2 Stück (Testartikel, bitte löschen)');
+    if (this.write) await this.port.addItem('Wochenplaner Test', '2 Stück (Testartikel, bitte löschen)');
     return { dryRun: !this.write };
   }
 }

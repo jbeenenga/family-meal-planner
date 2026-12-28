@@ -76,7 +76,8 @@
         "amount": { "type": ["number", "null"], "minimum": 0 },
         "amountMax": { "type": "number", "minimum": 0, "description": "Obergrenze bei Bereichen, z. B. 1 bis 2 EL" },
         "unit": { "type": ["string", "null"], "maxLength": 40 },
-        "group": { "type": "string", "minLength": 1, "maxLength": 80 }
+        "group": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "step": { "type": "integer", "minimum": 1, "maximum": 60, "description": "Schritt (ab 1), in dem die Zutat gebraucht wird" }
       }
     },
     "shoppingItem": {

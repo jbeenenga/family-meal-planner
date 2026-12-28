@@ -1,4 +1,5 @@
 import type { Ingredient, RecipeFull } from '../domain/types.js';
+import { assignIngredientSteps } from '../domain/ingredientSteps.js';
 import type { TandoorPort } from './port.js';
 
 /*
@@ -158,33 +159,32 @@ interface TandoorRecipe {
 }
 
 export function toTandoorRecipe(r: RecipeFull): TandoorRecipe {
-  const ingredients: TandoorIngredient[] = [];
-  let order = 0;
-  let lastGroup: string | undefined;
-  for (const ing of r.ingredients) {
-    if (ing.group && ing.group !== lastGroup) {
-      ingredients.push({ food: null, unit: null, amount: 0, note: ing.group, is_header: true, no_amount: true, order: order++ });
-    }
-    lastGroup = ing.group;
-    const noAmount = ing.amount == null;
-    ingredients.push({
-      food: { name: ing.name },
-      unit: ing.unit ? { name: ing.unit } : null,
-      amount: noAmount ? 0 : (ing.amount as number),
-      note: ing.amountMax != null ? `bis ${ing.amountMax}` : '',
-      order: order++,
-      is_header: false,
-      no_amount: noAmount,
+  // Jede Zutat landet bei dem Schritt, in dem sie gebraucht wird
+  const stepOf = assignIngredientSteps(r.ingredients, r.steps);
+  const steps: TandoorStep[] = r.steps.map((text, si) => {
+    const ingredients: TandoorIngredient[] = [];
+    let order = 0;
+    let lastGroup: string | undefined;
+    r.ingredients.forEach((ing, ii) => {
+      if (stepOf[ii] !== si) return;
+      // Gruppenüberschrift in jedem Schritt, in dem Zutaten der Gruppe vorkommen
+      if (ing.group && ing.group !== lastGroup) {
+        ingredients.push({ food: null, unit: null, amount: 0, note: ing.group, is_header: true, no_amount: true, order: order++ });
+      }
+      lastGroup = ing.group;
+      const noAmount = ing.amount == null;
+      ingredients.push({
+        food: { name: ing.name },
+        unit: ing.unit ? { name: ing.unit } : null,
+        amount: noAmount ? 0 : (ing.amount as number),
+        note: ing.amountMax != null ? `bis ${ing.amountMax}` : '',
+        order: order++,
+        is_header: false,
+        no_amount: noAmount,
+      });
     });
-  }
-  const steps: TandoorStep[] = r.steps.map((s, i) => ({
-    name: '',
-    instruction: s,
-    order: i,
-    time: 0,
-    ingredients: i === 0 ? ingredients : [],
-    show_ingredients_table: true,
-  }));
+    return { name: '', instruction: text, order: si, time: 0, ingredients, show_ingredients_table: true };
+  });
   return {
     name: r.name,
     description: r.variant ? `Varianten: ${r.variant}` : '',

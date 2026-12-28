@@ -1,8 +1,8 @@
 {
-  "name": "wochentisch",
+  "name": "wochenplaner",
   "version": "0.1.0",
   "private": true,
-  "description": "Wochentisch: Essensplan-Dashboard fürs iPad",
+  "description": "Wochenplaner: Essensplan-Dashboard fürs iPad",
   "type": "module",
   "engines": {
     "node": ">=22"

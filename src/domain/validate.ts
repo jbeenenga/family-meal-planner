@@ -109,6 +109,9 @@ function semanticIssues(plan: WeekPlan): ValidationIssue[] {
         if (ing.amountMax != null && ing.amount != null && ing.amountMax < ing.amount) {
           add(`/meals/${i}/recipe/ingredients/${j}/amountMax`, 'amountMax darf nicht kleiner als amount sein');
         }
+        if (ing.step != null && ing.step > (m.recipe as { steps: string[] }).steps.length) {
+          add(`/meals/${i}/recipe/ingredients/${j}/step`, `Schritt ${ing.step} gibt es nicht, das Rezept hat ${(m.recipe as { steps: string[] }).steps.length} Schritte`);
+        }
       });
     }
   });

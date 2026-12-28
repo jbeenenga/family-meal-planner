@@ -65,13 +65,13 @@ describe('Tandoor-Client', () => {
   });
 
   it('bildet Zutaten ab: ohne Menge, Bereich und Gruppen', () => {
-    const t = toTandoorRecipe(recipe);
-    const ing = t.steps[0]!.ingredients;
-    expect(ing[1]).toMatchObject({ food: { name: 'Salz' }, no_amount: true, amount: 0 });
-    expect(ing[2]).toMatchObject({ amount: 1, note: 'bis 2', unit: { name: 'EL' } });
-    expect(ing[3]).toMatchObject({ is_header: true, note: 'Rohkost' });
-    expect(ing[4]).toMatchObject({ food: { name: 'Möhren' } });
-    expect(t.steps[1]!.ingredients).toEqual([]);
+    const t = toTandoorRecipe({ ...recipe, steps: ['Mehl, Salz und Chili mischen.', 'Möhren raspeln.'] });
+    const first = t.steps[0]!.ingredients;
+    expect(first[1]).toMatchObject({ food: { name: 'Salz' }, no_amount: true, amount: 0 });
+    expect(first[2]).toMatchObject({ amount: 1, note: 'bis 2', unit: { name: 'EL' } });
+    // Gruppe steht beim Schritt, in dem sie gebraucht wird, mit Überschrift
+    expect(t.steps[1]!.ingredients[0]).toMatchObject({ is_header: true, note: 'Rohkost' });
+    expect(t.steps[1]!.ingredients[1]).toMatchObject({ food: { name: 'Möhren' } });
     expect(t.description).toBe('Varianten: Ohne Chili für Kinder.');
   });
 
