@@ -31,7 +31,7 @@ type Page<T> = T[] | { results: T[] };
 const items = <T>(p: Page<T>): T[] => (Array.isArray(p) ? p : (p.results ?? []));
 
 export class TandoorClient implements TandoorPort {
-  private mealTypeId: number | null = null;
+  private mealType: { id: number; name: string } | null = null;
   private readonly base: string;
   private readonly doFetch: typeof fetch;
 
@@ -87,10 +87,11 @@ export class TandoorClient implements TandoorPort {
 
   async ensureMealPlanEntry(e: { recipeId: number; recipeName: string; date: string; servings: number }): Promise<{ id: number }> {
     const mealType = await this.resolveMealType();
+    const mealTypeId = mealType.id;
     const existing = items(
       await this.req<Page<{ id: number; recipe: { id: number } | number | null }>>(
         'GET',
-        `/api/meal-plan/?from_date=${e.date}&to_date=${e.date}&meal_type=${mealType}`,
+        `/api/meal-plan/?from_date=${e.date}&to_date=${e.date}&meal_type=${mealTypeId}`,
       ),
     ).find((m) => (typeof m.recipe === 'number' ? m.recipe : m.recipe?.id) === e.recipeId);
     if (existing) return { id: existing.id };
@@ -100,21 +101,22 @@ export class TandoorClient implements TandoorPort {
       servings: e.servings,
       from_date: `${e.date}T12:00:00`,
       to_date: `${e.date}T12:00:00`,
-      meal_type: { id: mealType },
+      // Tandoor 2.7.12 verlangt im verschachtelten Mahlzeitentyp auch den Namen (am Live-System bestätigt)
+      meal_type: { id: mealType.id, name: mealType.name },
     });
     return { id: created.id };
   }
 
-  private async resolveMealType(): Promise<number> {
-    if (this.mealTypeId != null) return this.mealTypeId;
+  private async resolveMealType(): Promise<{ id: number; name: string }> {
+    if (this.mealType) return this.mealType;
     const name = this.o.mealTypeName ?? 'Mittagessen';
     const found = items(await this.req<Page<{ id: number; name: string }>>('GET', '/api/meal-type/')).find(
       (m) => m.name.toLowerCase() === name.toLowerCase(),
     );
-    if (found) return (this.mealTypeId = found.id);
+    if (found) return (this.mealType = { id: found.id, name: found.name });
     // Der Server legt Mahlzeitentypen idempotent per Name an (iexact), daher kein Duplikat-Risiko
     const created = await this.req<{ id: number }>('POST', '/api/meal-type/', { name });
-    return (this.mealTypeId = created.id);
+    return (this.mealType = { id: created.id, name });
   }
 
   recipeUrl(id: number): string {

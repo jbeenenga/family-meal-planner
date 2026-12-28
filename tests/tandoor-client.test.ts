@@ -103,7 +103,7 @@ describe('Tandoor-Client', () => {
       return { json: [{ id: 9, name: 'Mittagessen' }] };
     };
     expect(await c.ensureMealPlanEntry({ recipeId: 42, recipeName: 'Pizza', date: '2027-01-10', servings: 4 })).toEqual({ id: 78 });
-    expect(hits.at(-1)!.body).toMatchObject({ recipe: 42, meal_type: { id: 9 }, from_date: '2027-01-10T12:00:00' });
+    expect(hits.at(-1)!.body).toMatchObject({ recipe: 42, meal_type: { id: 9, name: 'Mittagessen' }, from_date: '2027-01-10T12:00:00' });
   });
 
   it('gesperrter Schreibzugriff: nur lesen erlaubt', async () => {
