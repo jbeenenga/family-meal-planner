@@ -13,7 +13,7 @@ COPY web ./web
 RUN npm run build && npm prune --omit=dev
 
 FROM node:22-bookworm-slim
-ENV NODE_ENV=production PORT=3000 DATABASE_PATH=/data/wochentisch.db TZ=Europe/Berlin
+ENV NODE_ENV=production PORT=3000 DATABASE_PATH=/data/wochenplaner.db TZ=Europe/Berlin
 WORKDIR /app
 COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist

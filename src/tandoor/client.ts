@@ -20,7 +20,11 @@ export interface TandoorClientOptions {
 }
 
 export const WEEKPLAN_KEYWORD = 'Wochenplan';
-export const keyKeyword = (key: string) => `wt:${key}`;
+export const KEY_PREFIX = 'wp:';
+/** Frühere Schreibweise (vor der Umbenennung); wird beim Wiederfinden und Prüfen weiter erkannt. */
+const LEGACY_PREFIX = 'wt:';
+export const keyKeyword = (key: string) => `${KEY_PREFIX}${key}`;
+const isKeyKeyword = (n: string) => n.startsWith(KEY_PREFIX) || n.startsWith(LEGACY_PREFIX);
 
 interface TRecipeSummary {
   id: number;
@@ -41,7 +45,7 @@ export class TandoorClient implements TandoorPort {
     this.doFetch = o.fetch ?? fetch;
   }
 
-  private async req<T>(method: 'GET' | 'POST', path: string, body?: unknown): Promise<T> {
+  private async req<T>(method: 'GET' | 'POST' | 'DELETE', path: string, body?: unknown): Promise<T> {
     if (method !== 'GET' && !this.o.allowWrite) throw new Error(`Schreibzugriff gesperrt (${method} ${path})`);
     let res: Response;
     try {
@@ -64,14 +68,15 @@ export class TandoorClient implements TandoorPort {
       if (res.status === 400) hint = ` – ${(await res.text().catch(() => '')).slice(0, 160)}`;
       throw new Error(`Tandoor ${method} ${path.split('?')[0]}: HTTP ${res.status}${hint}`);
     }
+    if (res.status === 204) return undefined as T;
     return (await res.json()) as T;
   }
 
   async findRecipe(q: { key: string; name: string }): Promise<{ id: number } | null> {
     const list = items(await this.req<Page<TRecipeSummary>>('GET', `/api/recipe/?query=${encodeURIComponent(q.name)}&page_size=50`));
     const sameName = list.filter((r) => r.name.trim().toLowerCase() === q.name.trim().toLowerCase());
-    const marker = keyKeyword(q.key);
-    const byMarker = sameName.find((r) => r.keywords?.some((k) => k.name === marker));
+    const markers = [keyKeyword(q.key), `${LEGACY_PREFIX}${q.key}`];
+    const byMarker = sameName.find((r) => r.keywords?.some((k) => markers.includes(k.name)));
     const hit = byMarker ?? sameName[0];
     return hit ? { id: hit.id } : null;
   }
@@ -118,6 +123,30 @@ export class TandoorClient implements TandoorPort {
     // Der Server legt Mahlzeitentypen idempotent per Name an (iexact), daher kein Duplikat-Risiko
     const created = await this.req<{ id: number }>('POST', '/api/meal-type/', { name });
     return (this.mealType = { id: created.id, name });
+  }
+
+  async isOwnRecipe(id: number): Promise<boolean> {
+    const t = await this.req<TandoorRecipe>('GET', `/api/recipe/${id}/`);
+    const names = (t.keywords ?? []).map((k) => k.name);
+    return names.includes(WEEKPLAN_KEYWORD) && names.some(isKeyKeyword);
+  }
+
+  async deleteRecipe(id: number): Promise<void> {
+    try {
+      await this.req<void>('DELETE', `/api/recipe/${id}/`);
+    } catch (e) {
+      if (e instanceof Error && e.message.endsWith('HTTP 404')) return;
+      throw e;
+    }
+  }
+
+  async deleteMealPlanEntry(id: number): Promise<void> {
+    try {
+      await this.req<void>('DELETE', `/api/meal-plan/${id}/`);
+    } catch (e) {
+      if (e instanceof Error && e.message.endsWith('HTTP 404')) return;
+      throw e;
+    }
   }
 
   recipeUrl(id: number): string {
@@ -225,7 +254,7 @@ export function fromTandoorRecipe(t: TandoorRecipe): RecipeFull {
   }
   const kw = (t.keywords ?? []).map((k) => k.name.toLowerCase());
   const diet = kw.some((k) => k.includes('fisch')) ? 'fish' : kw.some((k) => k.includes('fleisch')) ? 'meat' : 'vegetarian';
-  const key = (t.keywords ?? []).find((k) => k.name.startsWith('wt:'))?.name.slice(3) ?? `tandoor-${t.id}`;
+  const key = (t.keywords ?? []).find((k) => isKeyKeyword(k.name))?.name.slice(3) ?? `tandoor-${t.id}`;
   const minutes = (t.working_time ?? 0) + (t.waiting_time ?? 0);
   return {
     key,

@@ -59,7 +59,7 @@ describe('Tandoor-Client', () => {
     expect(r.id).toBe(42);
     expect(hits[0]).toMatchObject({ method: 'POST', url: '/api/recipe/', auth: 'Bearer tda_geheim' });
     const body = hits[0]!.body as ReturnType<typeof toTandoorRecipe>;
-    expect(body.keywords).toEqual([{ name: 'Wochenplan' }, { name: 'wt:pizza' }]);
+    expect(body.keywords).toEqual([{ name: 'Wochenplan' }, { name: 'wp:pizza' }]);
     expect(body.internal).toBe(true);
     expect(body.steps).toHaveLength(2);
   });
@@ -77,7 +77,7 @@ describe('Tandoor-Client', () => {
 
   it('findet ein Rezept über den Namen und bevorzugt die Kennung im Schlagwort', async () => {
     handler = () => ({
-      json: { results: [{ id: 1, name: 'pizza', keywords: [] }, { id: 2, name: 'Pizza', keywords: [{ name: 'wt:pizza' }] }, { id: 3, name: 'Pizza Hawaii' }] },
+      json: { results: [{ id: 1, name: 'pizza', keywords: [] }, { id: 2, name: 'Pizza', keywords: [{ name: 'wt:pizza' }] /* alte Schreibweise wird weiter erkannt */ }, { id: 3, name: 'Pizza Hawaii' }] },
     });
     expect(await client().findRecipe({ key: 'pizza', name: 'Pizza' })).toEqual({ id: 2 });
     expect(hits[0]!.url).toContain('/api/recipe/?query=Pizza');

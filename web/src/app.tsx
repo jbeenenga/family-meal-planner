@@ -19,11 +19,11 @@ function useHash(): string {
 type Theme = 'auto' | 'light' | 'dark';
 
 function useTheme(): [Theme, () => void] {
-  const [theme, setTheme] = useState<Theme>(() => (localStorage.getItem('wochentisch:theme') as Theme) || 'auto');
+  const [theme, setTheme] = useState<Theme>(() => (localStorage.getItem('wochenplaner:theme') as Theme) || 'auto');
   useEffect(() => {
     if (theme === 'auto') document.documentElement.removeAttribute('data-theme');
     else document.documentElement.setAttribute('data-theme', theme);
-    localStorage.setItem('wochentisch:theme', theme);
+    localStorage.setItem('wochenplaner:theme', theme);
   }, [theme]);
   const next = () => setTheme((t) => (t === 'auto' ? 'light' : t === 'light' ? 'dark' : 'auto'));
   return [theme, next];

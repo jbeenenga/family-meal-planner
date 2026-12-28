@@ -109,3 +109,33 @@ describe('Tandoor-Abgleich (Mock)', () => {
     expect(tandoor.recipes.size).toBe(8);
   });
 });
+
+describe('Neu aufbauen', () => {
+  it('löscht nur selbst angelegte Rezepte samt Essensplan-Eintrag und überträgt neu', async () => {
+    await sync().syncWeek(W);
+    const before = [...tandoor.recipes.keys()];
+    const r = await sync().rebuildWeek(W);
+    expect(r.deleted).toHaveLength(7);
+    expect(r.skipped).toEqual([]);
+    expect(before.every((id) => !tandoor.recipes.has(id))).toBe(true);
+    expect(tandoor.recipes.size).toBe(7); // neu angelegt
+    expect(tandoor.mealPlan.size).toBe(7);
+    expect(r.sync.every((m) => m.state === 'synced')).toBe(true);
+  });
+
+  it('fasst von Hand angelegte oder verknüpfte Rezepte nie an', async () => {
+    const p = example();
+    tandoor.recipes.set(7, { recipe: { ...(p.meals[0]!.recipe as RecipeFull) } }); // kein Schlüssel = nicht von der App
+    await sync().syncWeek(W); // verknüpft über den Namen mit Rezept 7
+    const r = await sync().rebuildWeek(W);
+    expect(r.skipped).toEqual([expect.objectContaining({ recipeId: 7, date: '2027-01-04' })]);
+    expect(tandoor.recipes.has(7)).toBe(true);
+    expect(tandoor.calls).not.toContain('delete-recipe:7');
+  });
+
+  it('verweigert das Löschen im Trockenlauf', async () => {
+    await sync().syncWeek(W);
+    await expect(sync({ write: false, mealPlan: true }).rebuildWeek(W)).rejects.toThrow('TANDOOR_WRITE=false');
+    expect(tandoor.recipes.size).toBe(7);
+  });
+});

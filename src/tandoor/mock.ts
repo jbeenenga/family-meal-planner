@@ -47,6 +47,23 @@ export class MockTandoor implements TandoorPort {
     return { id };
   }
 
+  async isOwnRecipe(id: number) {
+    this.check();
+    return this.recipes.get(id)?.key !== undefined;
+  }
+
+  async deleteRecipe(id: number) {
+    this.check();
+    this.calls.push(`delete-recipe:${id}`);
+    this.recipes.delete(id);
+  }
+
+  async deleteMealPlanEntry(id: number) {
+    this.check();
+    this.calls.push(`delete-mealplan:${id}`);
+    for (const [k, v] of this.mealPlan) if (v === id) this.mealPlan.delete(k);
+  }
+
   recipeUrl(id: number) {
     return `https://tandoor.test/recipe/${id}/`;
   }

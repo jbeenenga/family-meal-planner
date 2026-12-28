@@ -81,6 +81,19 @@ export function buildApp(opts: AppOptions): FastifyInstance {
     }
   });
 
+  app.post<{ Params: { weekStart: string } }>('/api/tandoor/rebuild/:weekStart', async (req, reply) => {
+    if (!opts.tandoor) return reply.code(404).send({ error: 'tandoor_disabled', message: 'Die Tandoor-Anbindung ist abgeschaltet.' });
+    if (!config.importToken || !tokenOk(req, config.importToken)) return reply.code(401).send({ error: 'unauthorized', message: 'Token fehlt oder ist falsch.' });
+    if (!parseDate(req.params.weekStart)) return reply.code(400).send({ error: 'bad_date', message: 'Ungültiges Datum, erwartet YYYY-MM-DD.' });
+    try {
+      const r = await opts.tandoor.sync.rebuildWeek(req.params.weekStart);
+      req.log.info({ week: req.params.weekStart, deleted: r.deleted.length, skipped: r.skipped.length }, 'tandoor rebuild');
+      return r;
+    } catch (e) {
+      return reply.code(409).send({ error: 'rebuild_failed', message: e instanceof Error ? e.message.slice(0, 300) : 'Fehler' });
+    }
+  });
+
   app.get('/api/schema', async () => planSchema);
 
   app.get('/api/plans', async () => ({ weeks: service.listWeeks(), today: todayInBerlin(now()) }));

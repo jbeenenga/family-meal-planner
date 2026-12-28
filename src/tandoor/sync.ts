@@ -107,6 +107,40 @@ export class TandoorSync {
     return results;
   }
 
+  /**
+   * Baut eine Woche in Tandoor neu auf: löscht Essensplan-Einträge und Rezepte, die die App selbst angelegt hat
+   * (Schlagwort Wochenplan + Kennung), und überträgt danach neu. Fremde Rezepte werden nie gelöscht.
+   */
+  async rebuildWeek(weekStart: string): Promise<{ deleted: { recipeId: number; date: string }[]; skipped: { recipeId: number; date: string; reason: string }[]; sync: MealSyncResult[] }> {
+    const stored = this.plans.get(weekStart);
+    const deleted: { recipeId: number; date: string }[] = [];
+    const skipped: { recipeId: number; date: string; reason: string }[] = [];
+    if (!stored) return { deleted, skipped, sync: [] };
+    if (!this.opts.write) throw new Error('Schreibzugriff ist aus (TANDOOR_WRITE=false), es wird nichts gelöscht');
+    const doneRecipes = new Set<number>();
+    for (const meal of stored.plan.meals) {
+      const slot = [weekStart, meal.date, meal.mealType] as const;
+      const id = this.recipeIdOf(slot);
+      if (id == null) continue;
+      const row = this.db.prepare('SELECT mealplan_id FROM tandoor_sync WHERE week_start=? AND date=? AND meal_type=?').get(...slot) as { mealplan_id: number | null } | undefined;
+      if (!doneRecipes.has(id)) {
+        if (!(await this.tandoor.isOwnRecipe(id))) {
+          skipped.push({ recipeId: id, date: meal.date, reason: 'nicht von der App angelegt, bleibt unangetastet' });
+          continue;
+        }
+        if (row?.mealplan_id != null) await this.tandoor.deleteMealPlanEntry(row.mealplan_id);
+        await this.tandoor.deleteRecipe(id);
+        doneRecipes.add(id);
+        deleted.push({ recipeId: id, date: meal.date });
+      } else if (row?.mealplan_id != null) {
+        await this.tandoor.deleteMealPlanEntry(row.mealplan_id);
+      }
+      this.db.prepare('UPDATE meal_state SET tandoor_recipe_id=NULL WHERE week_start=? AND date=? AND meal_type=?').run(...slot);
+      this.db.prepare('DELETE FROM tandoor_sync WHERE week_start=? AND date=? AND meal_type=?').run(...slot);
+    }
+    return { deleted, skipped, sync: await this.syncWeek(weekStart) };
+  }
+
   private recipeIdOf(slot: readonly [string, string, string]): number | null {
     const r = this.db.prepare('SELECT tandoor_recipe_id AS id FROM meal_state WHERE week_start=? AND date=? AND meal_type=?').get(...slot) as
       | { id: number | null }

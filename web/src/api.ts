@@ -29,7 +29,7 @@ export type LoadResult =
   | { kind: 'none'; weekStart: string; weeks: string[] }
   | { kind: 'error'; message: string };
 
-const LAST_KEY = 'wochentisch:last-plan';
+const LAST_KEY = 'wochenplaner:last-plan';
 
 async function weeks(): Promise<string[]> {
   try {

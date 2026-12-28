@@ -147,7 +147,7 @@ export function Home(props: { data: ApiPlan; today: string; prevWeek: string; ne
 
 export function RecipeView({ data, date }: { data: ApiPlan; date: string }) {
   const meal = data.plan.meals.find((m) => m.date === date);
-  const [done, toggle] = useCheckSet(`wochentisch:${data.weekStart}:${date}:check`);
+  const [done, toggle] = useCheckSet(`wochenplaner:${data.weekStart}:${date}:check`);
   if (!meal) {
     return (
       <div class="empty">
@@ -260,7 +260,7 @@ const DEPT_ORDER = ['Obst und Gemüse', 'Kühlregal', 'Fleisch und Fisch', 'Troc
 
 export function ShoppingView({ data }: { data: ApiPlan }) {
   const [tab, setTab] = useState<'buy' | 'pantry'>('buy');
-  const [done, toggle] = useCheckSet(`wochentisch:${data.weekStart}:shop`);
+  const [done, toggle] = useCheckSet(`wochenplaner:${data.weekStart}:shop`);
   const items = data.plan.shoppingList ?? [];
   if (items.length === 0) {
     return (
@@ -370,7 +370,7 @@ export function ErrorView({ message, onRetry }: { message: string; onRetry: () =
 
 export function ImportView({ onSaved }: { onSaved: () => void }) {
   const [text, setText] = useState('');
-  const [token, setToken] = useState(() => localStorage.getItem('wochentisch:token') ?? '');
+  const [token, setToken] = useState(() => localStorage.getItem('wochenplaner:token') ?? '');
   const [outcome, setOutcome] = useState<ImportOutcome | null>(null);
   const [parseError, setParseError] = useState<string | null>(null);
   const [previewed, setPreviewed] = useState<string | null>(null);
@@ -393,7 +393,7 @@ export function ImportView({ onSaved }: { onSaved: () => void }) {
       setOutcome({ ok: false, status: 0, message: 'Bitte das Import-Token eintragen.' });
       return;
     }
-    localStorage.setItem('wochentisch:token', token);
+    localStorage.setItem('wochenplaner:token', token);
     setBusy(true);
     const o = await sendPlan(json, token, dryRun);
     setBusy(false);

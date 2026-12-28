@@ -10,11 +10,11 @@ services:
       - .env
     environment:
       # Im Container immer das Volume, egal was in .env steht
-      DATABASE_PATH: /data/wochentisch.db
+      DATABASE_PATH: /data/wochenplaner.db
       PORT: "3000"
     volumes:
-      - wochentisch-data:/data
+      - wochenplaner-data:/data
     mem_limit: 256m
 
 volumes:
-  wochentisch-data:
+  wochenplaner-data:

@@ -22,7 +22,7 @@ const bool = (v: string | undefined, d = false) => (v === undefined || v === '' 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   return {
     port: Number(env.PORT ?? 3000),
-    databasePath: env.DATABASE_PATH ?? './data/wochentisch.db',
+    databasePath: env.DATABASE_PATH ?? './data/wochenplaner.db',
     importToken: env.IMPORT_TOKEN ?? '',
     tandoorEnabled: bool(env.TANDOOR_ENABLED),
     tandoorUrl: env.TANDOOR_URL ?? '',
