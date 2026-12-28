@@ -1,0 +1,992 @@
+{
+  "schemaVersion": 1,
+  "weekStart": "2027-01-04",
+  "title": "Wochenplan 4. bis 10. Januar",
+  "notes": [
+    {
+      "date": "2027-01-04",
+      "text": "Vormittags einkaufen, der Lachs kommt mittags auf den Tisch."
+    },
+    {
+      "date": "2027-01-04",
+      "text": "Hackfleisch abgepackt kaufen, Verbrauchsdatum mindestens 5. Januar."
+    },
+    {
+      "date": null,
+      "text": "Dinkel statt Weizen. Bei Wraps, Brötchen, Würstchen, Brühe und Currypaste die Zutatenliste prüfen."
+    }
+  ],
+  "meals": [
+    {
+      "date": "2027-01-04",
+      "mealType": "lunch",
+      "eaters": {
+        "adults": 2,
+        "children": 3
+      },
+      "recipe": {
+        "key": "dinkelnudeln-mit-lachs-und-spinat",
+        "tandoorRecipeId": null,
+        "name": "Dinkelnudeln mit Lachs und Spinat",
+        "diet": "fish",
+        "servings": 3.5,
+        "totalMinutes": 25,
+        "ingredients": [
+          {
+            "name": "Dinkelnudeln",
+            "amount": 350,
+            "unit": "g"
+          },
+          {
+            "name": "Lachsfilet ohne Haut",
+            "amount": 400,
+            "unit": "g"
+          },
+          {
+            "name": "Blattspinat",
+            "amount": 400,
+            "unit": "g"
+          },
+          {
+            "name": "Zwiebel",
+            "amount": 1,
+            "unit": null
+          },
+          {
+            "name": "Knoblauchzehe",
+            "amount": 1,
+            "unit": null
+          },
+          {
+            "name": "Sahne",
+            "amount": 200,
+            "unit": "ml"
+          },
+          {
+            "name": "Zitrone",
+            "amount": 0.5,
+            "unit": null
+          },
+          {
+            "name": "Parmesan",
+            "amount": 40,
+            "unit": "g"
+          },
+          {
+            "name": "Olivenöl",
+            "amount": 1,
+            "unit": "EL"
+          },
+          {
+            "name": "Salz",
+            "amount": null,
+            "unit": null
+          },
+          {
+            "name": "Pfeffer",
+            "amount": null,
+            "unit": null
+          }
+        ],
+        "steps": [
+          "Nudeln kochen, eine Tasse Kochwasser aufheben.",
+          "Lachs auf Gräten prüfen und würfeln, Spinat waschen.",
+          "Gehackte Zwiebel und Knoblauch im Öl glasig dünsten, Spinat zusammenfallen lassen.",
+          "Sahne und etwas Kochwasser zugeben, 3 min köcheln.",
+          "Lachs 4 bis 5 min darin gar ziehen lassen.",
+          "Nudeln, Parmesan und etwas Zitronensaft unterheben, mit Salz und Pfeffer abschmecken."
+        ],
+        "variant": "Für Spinatskeptiker Nudeln, Lachs und Soße getrennt servieren. Für Erwachsene Chili und mehr Zitrone."
+      }
+    },
+    {
+      "date": "2027-01-05",
+      "mealType": "lunch",
+      "eaters": {
+        "adults": 2,
+        "children": 3
+      },
+      "recipe": {
+        "key": "hackbaellchen-pueree-moehren-und-erbsen",
+        "tandoorRecipeId": null,
+        "name": "Hackbällchen, Püree, Möhren und Erbsen",
+        "diet": "meat",
+        "servings": 3.5,
+        "totalMinutes": 35,
+        "ingredients": [
+          {
+            "name": "gemischtes Hackfleisch",
+            "amount": 500,
+            "unit": "g"
+          },
+          {
+            "name": "zarte Haferflocken",
+            "amount": 40,
+            "unit": "g"
+          },
+          {
+            "name": "Ei",
+            "amount": 1,
+            "unit": null
+          },
+          {
+            "name": "Zwiebel",
+            "amount": 1,
+            "unit": null
+          },
+          {
+            "name": "passierte Tomaten",
+            "amount": 500,
+            "unit": "g"
+          },
+          {
+            "name": "Kartoffeln",
+            "amount": 1,
+            "unit": "kg"
+          },
+          {
+            "name": "Möhren",
+            "amount": 300,
+            "unit": "g"
+          },
+          {
+            "name": "TK-Erbsen",
+            "amount": 200,
+            "unit": "g"
+          },
+          {
+            "name": "Milch",
+            "amount": 150,
+            "unit": "ml"
+          },
+          {
+            "name": "Butter",
+            "amount": 30,
+            "unit": "g"
+          },
+          {
+            "name": "Rapsöl",
+            "amount": 1,
+            "unit": "EL"
+          },
+          {
+            "name": "Salz",
+            "amount": null,
+            "unit": null
+          },
+          {
+            "name": "Zucker",
+            "amount": null,
+            "unit": null
+          },
+          {
+            "name": "Muskat",
+            "amount": null,
+            "unit": null
+          },
+          {
+            "name": "Paprikapulver",
+            "amount": null,
+            "unit": null
+          }
+        ],
+        "steps": [
+          "Kartoffeln klein würfeln und 15 min kochen.",
+          "Hack mit Haferflocken, Ei, halber geriebener Zwiebel, 1 TL Salz und Paprikapulver verkneten, kleine Bällchen formen.",
+          "Bällchen im Öl rundum anbraten, restliche Zwiebel gehackt mitbraten.",
+          "Tomaten und 1 Prise Zucker zugeben, 12 min köcheln, bis die Bällchen durch sind.",
+          "Möhrenscheiben in wenig Wasser 8 min dünsten, Erbsen 3 min mitgaren.",
+          "Kartoffeln mit heißer Milch, Butter, Salz und Muskat stampfen."
+        ],
+        "variant": "Für Erwachsene Kreuzkümmel und Chiliflocken in die Soße."
+      }
+    },
+    {
+      "date": "2027-01-06",
+      "mealType": "lunch",
+      "eaters": {
+        "adults": 2,
+        "children": 1
+      },
+      "recipe": {
+        "key": "quesadillas-mit-paprika-bohnen-und-mais",
+        "tandoorRecipeId": null,
+        "name": "Quesadillas mit Paprika, Bohnen und Mais",
+        "diet": "vegetarian",
+        "servings": 2.5,
+        "totalMinutes": 25,
+        "ingredients": [
+          {
+            "name": "Dinkelwraps",
+            "amount": 6,
+            "unit": null
+          },
+          {
+            "name": "Paprika",
+            "amount": 2,
+            "unit": null
+          },
+          {
+            "name": "Zwiebel",
+            "amount": 1,
+            "unit": null
+          },
+          {
+            "name": "Kidneybohnen",
+            "amount": 1,
+            "unit": "Dose"
+          },
+          {
+            "name": "Mais",
+            "amount": 1,
+            "unit": "kleine Dose"
+          },
+          {
+            "name": "geriebener Käse",
+            "amount": 200,
+            "unit": "g"
+          },
+          {
+            "name": "Schmand",
+            "amount": 100,
+            "unit": "g"
+          },
+          {
+            "name": "Tomatenmark",
+            "amount": 1,
+            "unit": "EL"
+          },
+          {
+            "name": "Rapsöl",
+            "amount": 1,
+            "unit": "EL"
+          },
+          {
+            "name": "Salz",
+            "amount": null,
+            "unit": null
+          },
+          {
+            "name": "Paprikapulver",
+            "amount": null,
+            "unit": null
+          }
+        ],
+        "steps": [
+          "Paprika und Zwiebel fein würfeln, im Öl 6 min braten.",
+          "Bohnen und Mais abspülen und mit Tomatenmark, Paprikapulver und Salz 3 min mitbraten.",
+          "Bohnen grob zerdrücken.",
+          "Wraps zur Hälfte mit Füllung und Käse belegen, zuklappen.",
+          "In der Pfanne ohne Fett je Seite 2 min knusprig braten.",
+          "In Dreiecke schneiden, mit Schmand servieren."
+        ],
+        "variant": "Für Erwachsene Kreuzkümmel, Chili und Limettensaft. Die andere Limettenhälfte für Donnerstag aufheben."
+      }
+    },
+    {
+      "date": "2027-01-07",
+      "mealType": "lunch",
+      "eaters": {
+        "adults": 2,
+        "children": 0
+      },
+      "recipe": {
+        "key": "scharfes-erdnuss-curry-mit-brokkoli",
+        "tandoorRecipeId": null,
+        "name": "Scharfes Erdnuss-Curry mit Brokkoli",
+        "diet": "vegetarian",
+        "servings": 2,
+        "totalMinutes": 30,
+        "ingredients": [
+          {
+            "name": "Reis",
+            "amount": 150,
+            "unit": "g"
+          },
+          {
+            "name": "Brokkoli",
+            "amount": 1,
+            "unit": null
+          },
+          {
+            "name": "Kichererbsen",
+            "amount": 1,
+            "unit": "Dose"
+          },
+          {
+            "name": "Kokosmilch",
+            "amount": 400,
+            "unit": "ml"
+          },
+          {
+            "name": "Zwiebel",
+            "amount": 1,
+            "unit": null
+          },
+          {
+            "name": "Knoblauchzehe",
+            "amount": 1,
+            "unit": null
+          },
+          {
+            "name": "Ingwer",
+            "amount": 2,
+            "unit": "cm"
+          },
+          {
+            "name": "rote Currypaste",
+            "amount": 1,
+            "amountMax": 2,
+            "unit": "EL"
+          },
+          {
+            "name": "Erdnussmus",
+            "amount": 2,
+            "unit": "EL"
+          },
+          {
+            "name": "Tamari",
+            "amount": 1,
+            "unit": "EL"
+          },
+          {
+            "name": "Limette",
+            "amount": 0.5,
+            "unit": null
+          },
+          {
+            "name": "Rapsöl",
+            "amount": 1,
+            "unit": "EL"
+          }
+        ],
+        "steps": [
+          "Reis nach Packung kochen.",
+          "Zwiebel, Knoblauch und Ingwer hacken und im Öl anbraten.",
+          "Currypaste 1 min mitrösten.",
+          "Kokosmilch, Erdnussmus und Tamari einrühren.",
+          "Brokkoliröschen und abgespülte Kichererbsen zugeben, 8 min köcheln.",
+          "Mit Limettensaft abschmecken, mit Reis servieren."
+        ],
+        "variant": "Für mehr Schärfe Chiliflocken darüber. Streng vegetarisch nur mit Currypaste ohne Garnelen."
+      }
+    },
+    {
+      "date": "2027-01-08",
+      "mealType": "lunch",
+      "eaters": {
+        "adults": 2,
+        "children": 1
+      },
+      "recipe": {
+        "key": "dinkelpfannkuchen-mit-lauch-und-kaese",
+        "tandoorRecipeId": null,
+        "name": "Dinkelpfannkuchen mit Lauch und Käse",
+        "diet": "vegetarian",
+        "servings": 2.5,
+        "totalMinutes": 35,
+        "ingredients": [
+          {
+            "name": "Dinkelmehl Type 630",
+            "amount": 200,
+            "unit": "g"
+          },
+          {
+            "name": "Milch",
+            "amount": 400,
+            "unit": "ml"
+          },
+          {
+            "name": "Eier",
+            "amount": 3,
+            "unit": null
+          },
+          {
+            "name": "Lauch",
+            "amount": 2,
+            "unit": "Stangen"
+          },
+          {
+            "name": "Frischkäse",
+            "amount": 100,
+            "unit": "g"
+          },
+          {
+            "name": "geriebener Käse",
+            "amount": 100,
+            "unit": "g"
+          },
+          {
+            "name": "Butter",
+            "amount": 1,
+            "unit": "EL"
+          },
+          {
+            "name": "Apfelmus",
+            "amount": null,
+            "unit": null
+          },
+          {
+            "name": "Rapsöl",
+            "amount": null,
+            "unit": null
+          },
+          {
+            "name": "Salz",
+            "amount": null,
+            "unit": null
+          },
+          {
+            "name": "Pfeffer",
+            "amount": null,
+            "unit": null
+          },
+          {
+            "name": "Muskat",
+            "amount": null,
+            "unit": null
+          }
+        ],
+        "steps": [
+          "Mehl, Milch, Eier und 1 Prise Salz glatt rühren, 10 min quellen lassen.",
+          "Lauch gründlich waschen, in Ringe schneiden, in Butter 8 min dünsten.",
+          "Frischkäse einrühren, mit Salz, Pfeffer und Muskat würzen.",
+          "In wenig Öl etwa 7 dünne Pfannkuchen backen.",
+          "Mit Lauch und Käse füllen und aufrollen."
+        ],
+        "variant": "Für das Kind einen herzhaften und einen mit Apfelmus."
+      }
+    },
+    {
+      "date": "2027-01-09",
+      "mealType": "lunch",
+      "eaters": {
+        "adults": 2,
+        "children": 3
+      },
+      "recipe": {
+        "key": "kartoffelsuppe-mit-wuerstchen",
+        "tandoorRecipeId": null,
+        "name": "Kartoffelsuppe mit Würstchen",
+        "diet": "meat",
+        "servings": 3.5,
+        "totalMinutes": 45,
+        "ingredients": [
+          {
+            "name": "Kartoffeln",
+            "amount": 1,
+            "unit": "kg"
+          },
+          {
+            "name": "Möhren",
+            "amount": 400,
+            "unit": "g"
+          },
+          {
+            "name": "Lauch",
+            "amount": 1,
+            "unit": "Stange"
+          },
+          {
+            "name": "Zwiebel",
+            "amount": 1,
+            "unit": null
+          },
+          {
+            "name": "Gemüsebrühe",
+            "amount": 1.2,
+            "unit": "l"
+          },
+          {
+            "name": "Schmand",
+            "amount": 100,
+            "unit": "g"
+          },
+          {
+            "name": "Wiener Würstchen",
+            "amount": 6,
+            "unit": null
+          },
+          {
+            "name": "Dinkelbrötchen",
+            "amount": 5,
+            "unit": null
+          },
+          {
+            "name": "Butter",
+            "amount": 1,
+            "unit": "EL"
+          },
+          {
+            "name": "Majoran",
+            "amount": 1,
+            "unit": "TL"
+          }
+        ],
+        "steps": [
+          "Gemüse putzen und klein schneiden.",
+          "Zwiebel und Lauch in Butter andünsten.",
+          "Kartoffeln, Möhren, Brühe und Majoran zugeben, 20 min kochen.",
+          "Brötchen aufbacken.",
+          "Suppe halb pürieren, Schmand einrühren.",
+          "Würstchen 5 min in der Suppe erwärmen, nicht kochen."
+        ],
+        "variant": "Für die Kinder Würstchen längs vierteln und klein schneiden. Für Erwachsene Pfeffer und Chiliflocken."
+      }
+    },
+    {
+      "date": "2027-01-10",
+      "mealType": "lunch",
+      "eaters": {
+        "adults": 2,
+        "children": 3
+      },
+      "recipe": {
+        "key": "dinkelpizza-mit-moehren-apfel-rohkost",
+        "tandoorRecipeId": null,
+        "name": "Dinkelpizza mit Möhren-Apfel-Rohkost",
+        "diet": "vegetarian",
+        "servings": 3.5,
+        "totalMinutes": 75,
+        "ingredients": [
+          {
+            "name": "Dinkelmehl Type 630",
+            "amount": 500,
+            "unit": "g"
+          },
+          {
+            "name": "Trockenhefe",
+            "amount": 1,
+            "unit": "Päckchen"
+          },
+          {
+            "name": "lauwarmes Wasser",
+            "amount": 280,
+            "unit": "ml"
+          },
+          {
+            "name": "Olivenöl",
+            "amount": 2,
+            "unit": "EL"
+          },
+          {
+            "name": "Salz",
+            "amount": 1.5,
+            "unit": "TL"
+          },
+          {
+            "name": "Pizzatomaten",
+            "amount": 400,
+            "unit": "g"
+          },
+          {
+            "name": "Knoblauchzehe",
+            "amount": 1,
+            "unit": null
+          },
+          {
+            "name": "Mozzarella",
+            "amount": 2,
+            "unit": "Kugeln"
+          },
+          {
+            "name": "geriebener Käse",
+            "amount": 100,
+            "unit": "g"
+          },
+          {
+            "name": "Paprika",
+            "amount": 1,
+            "unit": null
+          },
+          {
+            "name": "Mais",
+            "amount": 1,
+            "unit": "kleine Dose"
+          },
+          {
+            "name": "Oliven ohne Stein",
+            "amount": null,
+            "unit": null
+          },
+          {
+            "name": "Oregano",
+            "amount": null,
+            "unit": null
+          },
+          {
+            "name": "Möhren",
+            "group": "Rohkost",
+            "amount": 300,
+            "unit": "g"
+          },
+          {
+            "name": "Äpfel",
+            "group": "Rohkost",
+            "amount": 2,
+            "unit": null
+          },
+          {
+            "name": "Zitrone",
+            "group": "Rohkost",
+            "amount": 0.5,
+            "unit": null
+          },
+          {
+            "name": "Rapsöl",
+            "group": "Rohkost",
+            "amount": 1,
+            "unit": "EL"
+          }
+        ],
+        "steps": [
+          "Mehl, Hefe, Salz, Wasser und Öl nur 4 bis 5 min kneten, da Dinkelteig sonst reißt.",
+          "Zugedeckt 40 min warm gehen lassen.",
+          "Ofen auf 230 °C Ober-/Unterhitze heizen. Tomaten mit gepresstem Knoblauch, Oregano und Salz verrühren.",
+          "Teig auf einem Blech ausrollen, mit Soße, Gemüse und Käse belegen.",
+          "15 bis 18 min backen.",
+          "Möhren und Äpfel raspeln, mit Zitronensaft und Öl mischen."
+        ],
+        "variant": "Die Kinder belegen ihre Hälfte selbst. Oliven und Chili nur für Erwachsene."
+      }
+    }
+  ],
+  "shoppingList": [
+    {
+      "name": "Kartoffeln mehligkochend",
+      "quantity": "2 kg",
+      "department": "Obst und Gemüse",
+      "pantry": false
+    },
+    {
+      "name": "Möhren",
+      "quantity": "1 kg",
+      "department": "Obst und Gemüse",
+      "pantry": false
+    },
+    {
+      "name": "Zwiebeln",
+      "quantity": "1 kg",
+      "department": "Obst und Gemüse",
+      "pantry": false
+    },
+    {
+      "name": "Knoblauch",
+      "quantity": "1 Knolle",
+      "department": "Obst und Gemüse",
+      "pantry": false
+    },
+    {
+      "name": "Ingwer",
+      "quantity": "1 Stück",
+      "department": "Obst und Gemüse",
+      "pantry": false
+    },
+    {
+      "name": "Blattspinat",
+      "quantity": "400 g",
+      "department": "Obst und Gemüse",
+      "pantry": false
+    },
+    {
+      "name": "Brokkoli",
+      "quantity": "1 Stück",
+      "department": "Obst und Gemüse",
+      "pantry": false
+    },
+    {
+      "name": "Paprika",
+      "quantity": "3 Stück",
+      "department": "Obst und Gemüse",
+      "pantry": false
+    },
+    {
+      "name": "Lauch",
+      "quantity": "3 Stangen",
+      "department": "Obst und Gemüse",
+      "pantry": false
+    },
+    {
+      "name": "Äpfel",
+      "quantity": "2 Stück",
+      "department": "Obst und Gemüse",
+      "pantry": false
+    },
+    {
+      "name": "Zitrone",
+      "quantity": "1 Stück",
+      "department": "Obst und Gemüse",
+      "pantry": false
+    },
+    {
+      "name": "Limette",
+      "quantity": "1 Stück",
+      "department": "Obst und Gemüse",
+      "pantry": false
+    },
+    {
+      "name": "Milch",
+      "quantity": "1 l",
+      "department": "Kühlregal",
+      "pantry": false
+    },
+    {
+      "name": "Sahne",
+      "quantity": "200 ml",
+      "department": "Kühlregal",
+      "pantry": false
+    },
+    {
+      "name": "Schmand",
+      "quantity": "200 g",
+      "department": "Kühlregal",
+      "pantry": false
+    },
+    {
+      "name": "Frischkäse",
+      "quantity": "200 g",
+      "department": "Kühlregal",
+      "pantry": false
+    },
+    {
+      "name": "Butter",
+      "quantity": "250 g",
+      "department": "Kühlregal",
+      "pantry": false
+    },
+    {
+      "name": "Eier",
+      "quantity": "6 Stück",
+      "department": "Kühlregal",
+      "pantry": false
+    },
+    {
+      "name": "Geriebener Käse",
+      "quantity": "400 g",
+      "department": "Kühlregal",
+      "pantry": false
+    },
+    {
+      "name": "Parmesan",
+      "quantity": "100 g",
+      "department": "Kühlregal",
+      "pantry": false
+    },
+    {
+      "name": "Mozzarella",
+      "quantity": "2 Kugeln",
+      "department": "Kühlregal",
+      "pantry": false
+    },
+    {
+      "name": "Lachsfilet ohne Haut",
+      "quantity": "400 g",
+      "department": "Fleisch und Fisch",
+      "pantry": false
+    },
+    {
+      "name": "Hackfleisch gemischt",
+      "quantity": "500 g",
+      "department": "Fleisch und Fisch",
+      "pantry": false
+    },
+    {
+      "name": "Wiener Würstchen",
+      "quantity": "6 Stück",
+      "department": "Fleisch und Fisch",
+      "pantry": false
+    },
+    {
+      "name": "Dinkelnudeln",
+      "quantity": "500 g",
+      "department": "Trockenwaren",
+      "pantry": false
+    },
+    {
+      "name": "Dinkelmehl Type 630",
+      "quantity": "1 kg",
+      "department": "Trockenwaren",
+      "pantry": false
+    },
+    {
+      "name": "Dinkelwraps",
+      "quantity": "6 Stück",
+      "department": "Trockenwaren",
+      "pantry": false
+    },
+    {
+      "name": "Dinkelbrötchen zum Aufbacken",
+      "quantity": "5 Stück",
+      "department": "Trockenwaren",
+      "pantry": false
+    },
+    {
+      "name": "Reis",
+      "quantity": "500 g",
+      "department": "Trockenwaren",
+      "pantry": false
+    },
+    {
+      "name": "Passierte Tomaten",
+      "quantity": "500 g",
+      "department": "Trockenwaren",
+      "pantry": false
+    },
+    {
+      "name": "Pizzatomaten",
+      "quantity": "400 g",
+      "department": "Trockenwaren",
+      "pantry": false
+    },
+    {
+      "name": "Mais",
+      "quantity": "2 kleine Dosen",
+      "department": "Trockenwaren",
+      "pantry": false
+    },
+    {
+      "name": "Kidneybohnen",
+      "quantity": "1 Dose",
+      "department": "Trockenwaren",
+      "pantry": false
+    },
+    {
+      "name": "Kichererbsen",
+      "quantity": "1 Dose",
+      "department": "Trockenwaren",
+      "pantry": false
+    },
+    {
+      "name": "Kokosmilch",
+      "quantity": "400 ml",
+      "department": "Trockenwaren",
+      "pantry": false
+    },
+    {
+      "name": "Rote Currypaste",
+      "quantity": "1 Glas",
+      "department": "Trockenwaren",
+      "pantry": false
+    },
+    {
+      "name": "Erdnussmus",
+      "quantity": "1 Glas",
+      "department": "Trockenwaren",
+      "pantry": false
+    },
+    {
+      "name": "Oliven",
+      "quantity": "1 Glas",
+      "department": "Trockenwaren",
+      "pantry": false
+    },
+    {
+      "name": "Apfelmus",
+      "quantity": "1 Glas",
+      "department": "Trockenwaren",
+      "pantry": false
+    },
+    {
+      "name": "Trockenhefe",
+      "quantity": "1 Päckchen",
+      "department": "Trockenwaren",
+      "pantry": false
+    },
+    {
+      "name": "Erbsen tiefgekühlt",
+      "quantity": "450 g",
+      "department": "Tiefkühl",
+      "pantry": false
+    },
+    {
+      "name": "Olivenöl",
+      "quantity": null,
+      "department": null,
+      "pantry": true
+    },
+    {
+      "name": "Rapsöl",
+      "quantity": null,
+      "department": null,
+      "pantry": true
+    },
+    {
+      "name": "Salz",
+      "quantity": null,
+      "department": null,
+      "pantry": true
+    },
+    {
+      "name": "Pfeffer",
+      "quantity": null,
+      "department": null,
+      "pantry": true
+    },
+    {
+      "name": "Zucker",
+      "quantity": null,
+      "department": null,
+      "pantry": true
+    },
+    {
+      "name": "Muskat",
+      "quantity": null,
+      "department": null,
+      "pantry": true
+    },
+    {
+      "name": "Majoran",
+      "quantity": null,
+      "department": null,
+      "pantry": true
+    },
+    {
+      "name": "Oregano",
+      "quantity": null,
+      "department": null,
+      "pantry": true
+    },
+    {
+      "name": "Paprikapulver edelsüß",
+      "quantity": null,
+      "department": null,
+      "pantry": true
+    },
+    {
+      "name": "Kreuzkümmel",
+      "quantity": null,
+      "department": null,
+      "pantry": true
+    },
+    {
+      "name": "Chiliflocken",
+      "quantity": null,
+      "department": null,
+      "pantry": true
+    },
+    {
+      "name": "Gemüsebrühe",
+      "quantity": null,
+      "department": null,
+      "pantry": true
+    },
+    {
+      "name": "Tomatenmark",
+      "quantity": null,
+      "department": null,
+      "pantry": true
+    },
+    {
+      "name": "Haferflocken zart",
+      "quantity": null,
+      "department": null,
+      "pantry": true
+    },
+    {
+      "name": "Tamari",
+      "quantity": null,
+      "department": null,
+      "pantry": true
+    }
+  ]
+}
