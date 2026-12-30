@@ -163,3 +163,27 @@ describe('API: Bewertung und Übersicht', () => {
     expect((await app.inject('/api/overview')).json()).toMatchObject({ cookedMeals: 1 });
   });
 });
+
+describe('API: Diashow', () => {
+  it('Einstellungen lesen/ändern, ohne Immich nicht verfügbar', async () => {
+    const g = await app.inject('/api/slideshow');
+    expect(g.json()).toMatchObject({ available: false, settings: { idleSeconds: 120 } });
+    const p = await app.inject({ method: 'PUT', url: '/api/slideshow', payload: { idleSeconds: 300, days: [1, 2] } });
+    expect(p.json().settings).toMatchObject({ idleSeconds: 300, days: [1, 2] });
+    expect((await app.inject('/api/slideshow/images')).statusCode).toBe(404);
+  });
+
+  it('Bilder und Vorschau über den Server, ID wird geprüft', async () => {
+    const immich = {
+      favoriteIds: async () => ['11111111-1111-1111-1111-111111111111', '22222222-2222-2222-2222-222222222222'],
+      preview: async () => new Response('png', { headers: { 'content-type': 'image/png' } }),
+    };
+    const a = buildApp({ config: loadConfig({ IMPORT_TOKEN: 'geheim-geheim' }), service: new PlanService(openDb(':memory:')), immich: immich as never });
+    expect((await a.inject('/api/slideshow/images')).json().ids).toHaveLength(2);
+    const img = await a.inject('/api/slideshow/asset/11111111-1111-1111-1111-111111111111');
+    expect(img.statusCode).toBe(200);
+    expect(img.headers['content-type']).toBe('image/png');
+    expect((await a.inject('/api/slideshow/asset/../../etc')).statusCode).not.toBe(200);
+    expect((await a.inject('/api/slideshow/asset/abc')).statusCode).toBe(400);
+  });
+});

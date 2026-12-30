@@ -73,6 +73,12 @@ const MIGRATIONS: string[] = [
     detail TEXT
   );
   `,
+  `
+  CREATE TABLE settings (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+  );
+  `,
 ];
 
 export function openDb(path: string): Db {

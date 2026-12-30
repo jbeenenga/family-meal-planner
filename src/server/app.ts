@@ -11,6 +11,8 @@ import type { ShoppingService } from '../shopping/service.js';
 import { registerMcp } from '../mcp/server.js';
 import type { TandoorPort } from '../tandoor/port.js';
 import type { Db } from '../store/db.js';
+import { SettingsStore } from '../domain/settings.js';
+import type { ImmichClient } from '../immich/client.js';
 
 export interface AppOptions {
   config: Config;
@@ -18,6 +20,10 @@ export interface AppOptions {
   webRoot?: string;
   /** Tandoor-Anbindung; fehlt sie, ist sie aus */
   tandoor?: { sync: TandoorSync; baseUrl: string; write: boolean; port?: TandoorPort };
+  /** Einstellungen (Diashow); ohne Angabe nur im Speicher */
+  settings?: SettingsStore;
+  /** Immich für die Diashow; fehlt er, ist sie nicht verfügbar */
+  immich?: ImmichClient;
   /** MCP-Server unter /mcp; fehlt er, ist er aus */
   mcp?: { token: string; db: Db };
   /** Bring!-Anbindung über Home Assistant; fehlt sie, ist sie aus */
@@ -150,6 +156,38 @@ export function buildApp(opts: AppOptions): FastifyInstance {
   });
 
   if (opts.mcp) registerMcp(app, { token: opts.mcp.token, db: opts.mcp.db, service, tandoor: opts.tandoor, now });
+
+  const settings = opts.settings ?? new SettingsStore();
+  app.get('/api/slideshow', async () => ({ available: !!opts.immich, settings: settings.slideshow() }));
+  app.put('/api/slideshow', async (req) => ({ available: !!opts.immich, settings: settings.setSlideshow(req.body) }));
+
+  app.get('/api/slideshow/images', async (_req, reply) => {
+    if (!opts.immich) return reply.code(404).send({ error: 'disabled', message: 'Immich ist nicht angebunden.' });
+    try {
+      const ids = [...(await opts.immich.favoriteIds())];
+      for (let i = ids.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [ids[i], ids[j]] = [ids[j]!, ids[i]!];
+      }
+      return { ids };
+    } catch (e) {
+      return reply.code(502).send({ error: 'immich_error', message: e instanceof Error ? e.message : 'Fehler' });
+    }
+  });
+
+  app.get<{ Params: { id: string } }>('/api/slideshow/asset/:id', async (req, reply) => {
+    if (!opts.immich) return reply.code(404).send({ error: 'disabled', message: 'Immich ist nicht angebunden.' });
+    if (!/^[0-9a-f-]{36}$/i.test(req.params.id)) return reply.code(400).send({ error: 'bad_id', message: 'Ungültige Bild-ID.' });
+    try {
+      const r = await opts.immich.preview(req.params.id);
+      return reply
+        .header('content-type', r.headers.get('content-type') ?? 'image/jpeg')
+        .header('cache-control', 'private, max-age=86400')
+        .send(Buffer.from(await r.arrayBuffer()));
+    } catch (e) {
+      return reply.code(502).send({ error: 'immich_error', message: e instanceof Error ? e.message : 'Fehler' });
+    }
+  });
 
   app.get('/api/schema', async () => planSchema);
 

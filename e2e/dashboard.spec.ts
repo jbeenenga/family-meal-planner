@@ -128,3 +128,28 @@ test('Bewertung per Tap, Notiz, Auswertung', async ({ page }) => {
   await expect(page.getByTestId('overview')).toContainText('Quesadillas');
   await expect(page.getByTestId('overview')).toContainText('Beliebt');
 });
+
+test('Diashow: startet nach Inaktivität, Tippen beendet sie, Zeitplan sperrt sie', async ({ page }) => {
+  const set = (data: object) => page.request.put('/api/slideshow', { data });
+  await set({ enabled: true, idleSeconds: 3, secondsPerImage: 3, days: [1, 2, 3, 4, 5, 6, 7], from: '00:00', to: '00:00' });
+  try {
+    await page.goto('/?heute=2027-01-06');
+    await expect(page.getByTestId('hero')).toBeVisible();
+    const show = page.getByTestId('slideshow');
+    await expect(show).toBeVisible({ timeout: 10_000 });
+    await expect(show.locator('.slideshow__img')).toHaveAttribute('src', /\/api\/slideshow\/asset\//);
+    await page.mouse.click(10, 10);
+    await expect(show).toBeHidden();
+    // an keinem Tag erlaubt: bleibt aus
+    await set({ days: [] });
+    await page.reload();
+    await page.waitForTimeout(5000);
+    await expect(page.getByTestId('slideshow')).toHaveCount(0);
+    // Einstellungsseite
+    await page.goto('/#/einstellungen');
+    await expect(page.getByTestId('settings')).toContainText('Diashow');
+    await expect(page.getByRole('button', { name: 'Mo' })).toHaveAttribute('aria-pressed', 'false');
+  } finally {
+    await set({ enabled: false });
+  }
+});

@@ -223,3 +223,9 @@ Playwright einmalig: `npx playwright install chromium webkit` (unter Linux zusä
 Ein Import ist idempotent: Dieselbe Woche ersetzt die vorhandene, die alte Fassung bleibt als Version erhalten. Plan-Format und Skill-Anbindung: [docs/skill-anbindung.md](docs/skill-anbindung.md).
 
 > Hinweis: `/api` und das Dashboard gehören nicht ins öffentliche Internet. Nur der MCP-Host (`mcp.example.com`) wird später nach außen freigegeben.
+
+## Diashow aus Immich (Phase 6)
+
+Nach einer einstellbaren Wartezeit ohne Bedienung (Standard 2 Minuten) zeigt das Dashboard die **Favoriten** aus Immich. Ein Tipp beendet die Show. Wochentage und Uhrzeitfenster (Europe/Berlin) sowie Wartezeit und Sekunden je Bild stellst du unter „Einstellungen“ ein. Im Kochmodus und bei laufenden Timern startet sie nicht.
+
+In der `.env`: `IMMICH_ENABLED=true`, `IMMICH_URL=https://immich.example.com` und `IMMICH_API_KEY=…`. Der Key braucht nur Leserechte (`asset.read`, `asset.view`). Er bleibt im Server; die Bilder (Vorschaugröße) laufen über `/api/slideshow/asset/:id`.

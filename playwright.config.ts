@@ -15,11 +15,12 @@ export default defineConfig({
   ],
   webServer: [
     { command: 'node e2e/fake-ha.mjs', url: 'http://127.0.0.1:3101/api/services/x', reuseExistingServer: false, ignoreHTTPSErrors: true, timeout: 15_000, gracefulShutdown: { signal: 'SIGTERM', timeout: 1000 } },
+    { command: 'node e2e/fake-immich.mjs', url: 'http://127.0.0.1:3102/x', reuseExistingServer: false, ignoreHTTPSErrors: true, timeout: 15_000, gracefulShutdown: { signal: 'SIGTERM', timeout: 1000 } },
     {
     command: 'node --import tsx src/server/index.ts',
     url: `http://localhost:${PORT}/health`,
     reuseExistingServer: false,
-    env: { PORT: String(PORT), DATABASE_PATH: ':memory:', IMPORT_TOKEN: 'e2e-token', SEED_EXAMPLE: 'true', HA_ENABLED: 'true', HA_URL: 'http://127.0.0.1:3101', HA_TOKEN: 'fake-ha-token', HA_WRITE: 'true' },
+    env: { PORT: String(PORT), DATABASE_PATH: ':memory:', IMPORT_TOKEN: 'e2e-token', SEED_EXAMPLE: 'true', HA_ENABLED: 'true', HA_URL: 'http://127.0.0.1:3101', HA_TOKEN: 'fake-ha-token', HA_WRITE: 'true', IMMICH_ENABLED: 'true', IMMICH_URL: 'http://127.0.0.1:3102', IMMICH_API_KEY: 'fake-immich-key' },
     timeout: 30_000,
     },
   ],

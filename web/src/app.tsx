@@ -1,6 +1,7 @@
 import { useEffect, useState, useCallback } from 'preact/hooks';
 import { loadWeek, type ApiPlan, type LoadResult } from './api';
 import { CookView } from './cook';
+import { SettingsView, Slideshow } from './slideshow';
 import { Home, ImportView, RecipeView, ShoppingView, EmptyWeek, ErrorView, OverviewView } from './views';
 import { addDays, useToday } from './util';
 import { weekStartOf } from '../../src/domain/dates';
@@ -62,6 +63,7 @@ export function App() {
   let body;
   if (route === 'import') body = <ImportView onSaved={reload} />;
   else if (route === 'auswertung') body = <OverviewView />;
+  else if (route === 'einstellungen') body = <SettingsView />;
   else if (!result) body = <p class="loading" role="status">Lade Plan …</p>;
   else if (result.kind === 'error') body = <ErrorView message={result.message} onRetry={reload} />;
   else if (result.kind === 'none') body = <EmptyWeek weekStart={weekStart} weeks={result.weeks} today={today} />;
@@ -81,6 +83,7 @@ export function App() {
             <a href="#/" aria-current={route === 'heute' || route === 'woche' ? 'page' : undefined}>Woche</a>
             <a href="#/einkauf" aria-current={route === 'einkauf' ? 'page' : undefined}>Einkauf</a>
             <a href="#/auswertung" aria-current={route === 'auswertung' ? 'page' : undefined}>Auswertung</a>
+            <a href="#/einstellungen" aria-current={route === 'einstellungen' ? 'page' : undefined}>Einstellungen</a>
             <a href="#/import" aria-current={route === 'import' ? 'page' : undefined}>Import</a>
           </nav>
           <div class="topbar__end">
@@ -92,6 +95,7 @@ export function App() {
         </header>
       )}
       <main class="main" id="main">{body}</main>
+      <Slideshow blocked={cooking || timers.length > 0} />
       {timers.length > 0 && (
         <aside class="timerdock" aria-label="Timer" aria-live="polite">
           {timers.map((t) => (

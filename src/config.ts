@@ -17,6 +17,9 @@ export interface Config {
   haWrite: boolean;
   /** Statischer Bearer-Token für /mcp (mind. 32 Zeichen); leer = MCP aus */
   mcpToken: string;
+  immichEnabled: boolean;
+  immichUrl: string;
+  immichApiKey: string;
 }
 
 const bool = (v: string | undefined, d = false) => (v === undefined || v === '' ? d : ['1', 'true', 'yes'].includes(v.toLowerCase()));
@@ -38,5 +41,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     haTodoEntity: env.HA_TODO_ENTITY ?? 'todo.einkaufen',
     haWrite: bool(env.HA_WRITE),
     mcpToken: env.MCP_TOKEN ?? '',
+    immichEnabled: bool(env.IMMICH_ENABLED),
+    immichUrl: env.IMMICH_URL ?? '',
+    immichApiKey: env.IMMICH_API_KEY ?? '',
   };
 }

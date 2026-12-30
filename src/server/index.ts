@@ -10,6 +10,8 @@ import type { TandoorPort } from '../tandoor/port.js';
 import { HaShopping } from '../shopping/ha.js';
 import { ShoppingService } from '../shopping/service.js';
 import { buildApp } from './app.js';
+import { ImmichClient } from '../immich/client.js';
+import { SettingsStore } from '../domain/settings.js';
 
 const config = loadConfig();
 const db = openDb(config.databasePath);
@@ -58,7 +60,13 @@ if (config.mcpToken) {
   else mcp = { token: config.mcpToken, db };
 }
 
-const app = buildApp({ config, service, webRoot, tandoor, shopping, mcp, logger: true });
+let immich: ImmichClient | undefined;
+if (config.immichEnabled) {
+  if (!config.immichUrl || !config.immichApiKey) console.error('IMMICH_ENABLED ist gesetzt, aber IMMICH_URL oder IMMICH_API_KEY fehlt. Diashow bleibt aus.');
+  else immich = new ImmichClient({ baseUrl: config.immichUrl, apiKey: config.immichApiKey });
+}
+
+const app = buildApp({ config, service, webRoot, tandoor, shopping, mcp, immich, settings: new SettingsStore(db), logger: true });
 
 // Offene Übertragungen regelmäßig wiederholen (Tandoor war evtl. nicht erreichbar)
 if (tandoor) {
