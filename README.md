@@ -1,14 +1,65 @@
 # Wochenplaner
 
-Selbst gehostetes Essensplan-Dashboard fürs iPad: Der Mittagsplan der Familie wird in Claude (Web/Handy) mit dem Skill `familien-wochenplan` erstellt, in die App übertragen und dort groß und gut lesbar angezeigt – inklusive Rezeptansicht, Kochmodus und Einkaufsliste. Rezepte landen dauerhaft in Tandoor, die Einkaufsliste geht auf Knopfdruck über Home Assistant an Bring!.
+Selbst gehostetes Essensplan-Dashboard fürs iPad. Die Familie plant das Mittagessen der Woche direkt im Dashboard (mit Vorschlägen von Gemini) oder lässt einen Plan von außen einspielen (Claude-Skill über MCP/REST). Angezeigt wird er groß und gut lesbar, mit Rezeptansicht, Kochmodus, Einkaufsliste, Bewertungen und einer Foto-Diashow. Rezepte und Bewertungen landen dauerhaft in Tandoor, die Einkaufsliste geht auf Knopfdruck über Home Assistant an Bring!.
+
+## Übersicht der Komponenten
+
+```mermaid
+flowchart LR
+    subgraph Familie
+        IPAD["iPad / Browser<br/>(PWA, Dashboard)"]
+    end
+
+    subgraph Server["Eigener Server"]
+        NGINX["nginx<br/>Reverse Proxy, HTTPS"]
+        subgraph APP["Container: Wochenplaner"]
+            UI["Oberfläche<br/>(Preact)"]
+            API["API (Fastify)<br/>+ Fachlogik, Validierung"]
+            PLAN["Planer<br/>(Vorschlag, Tauschen)"]
+            MCP["MCP-Server /mcp<br/>(optional)"]
+            DB[("SQLite<br/>Pläne, Bewertungen,<br/>Einstellungen")]
+        end
+        TANDOOR["Tandoor<br/>Rezepte"]
+        HA["Home Assistant"]
+        IMMICH["Immich<br/>Fotos"]
+    end
+
+    BRING["Bring!<br/>Einkaufsliste"]
+    GEMINI["Google Gemini<br/>(Cloud)"]
+    CLAUDE["Claude + Skill<br/>(Cloud, optional)"]
+
+    IPAD -->|HTTPS| NGINX --> UI
+    UI --> API
+    API <--> DB
+    API --> PLAN
+    PLAN -->|Planungsanfrage| GEMINI
+    API -->|Rezepte, Essensplan,<br/>Kochprotokoll| TANDOOR
+    API -->|Einkaufsartikel| HA --> BRING
+    API -->|Favoriten, Vorschaubilder| IMMICH
+    CLAUDE -->|Plan einspielen, lesen| MCP --> API
+```
+
+| Komponente | Wofür sie genutzt wird |
+|---|---|
+| **iPad / Browser** | Dashboard als PWA: Tagesgericht, Woche, Rezept, Kochmodus mit Timern, Einkaufsliste, Bewertung, Planen, Auswertung, Einstellungen. Zeigt den letzten Plan auch offline. |
+| **nginx** | Reverse Proxy mit HTTPS vor dem Container (Dashboard unter `planner.example.com`, optional MCP unter `mcp.example.com`). |
+| **Wochenplaner (Container)** | Herzstück: eine App aus Oberfläche, API, Fachlogik und SQLite. Prüft jeden Plan an genau einer Stelle gegen das Schema, importiert idempotent und hält je Gericht eine Rezeptkopie, damit alles auch ohne Tandoor funktioniert. |
+| **SQLite** | Speichert Planversionen, Bewertungen, Notizen, Übertragungsstatus, Einstellungen (Diashow) und Vorlieben. Eine Datei im Docker-Volume. |
+| **Planer + Google Gemini** | Fragt, wer wann isst, und schlägt Gerichte vor (bekannte gut bewertete und neue). Einzelne Gerichte lassen sich mit Begründung tauschen; Begründungen können als feste Vorlieben gemerkt werden. Gemini bekommt nur Essensdaten, keine Zugangsdaten. |
+| **Tandoor** | Quelle für Rezepte: Die App legt Rezepte an (Schlagwort `Wochenplan`), trägt den Essensplan ein und schreibt Bewertungen als Kochprotokoll. |
+| **Home Assistant → Bring!** | Die Einkaufsliste geht nach Vorschau und Auswahl über die Home-Assistant-Aktion `todo.add_item` an Bring!. Nie automatisch, nie doppelt. |
+| **Immich** | Liefert Favoriten für die Diashow, die nach einigen Minuten ohne Bedienung startet (zeitgesteuert einstellbar). Der API-Key bleibt im Server. |
+| **MCP-Server `/mcp` + Claude (optional)** | Alternativer Planungsweg: Claude (mit dem Skill `familien-wochenplan`) liest bekannte Rezepte samt Bewertung und spielt Pläne ein. Aus, solange `MCP_TOKEN` leer ist. |
+
+Jede Anbindung (Tandoor, Home Assistant, Immich, Gemini, MCP) ist einzeln über die `.env` abschaltbar; die App läuft auch dann weiter.
 
 ## Architektur
 
 - Ein Container: Node 22, TypeScript, Fastify, SQLite (better-sqlite3), Oberfläche mit Preact (Vite). Kein Redis, kein eigener Datenbankserver.
 - Die App ist die Quelle für den Wochenplan und behält je Gericht eine Rezeptkopie. Sie bleibt benutzbar, wenn Tandoor oder Home Assistant nicht erreichbar sind.
-- Tandoor ist die Quelle für Rezepte (Anlegen, Essensplan-Einträge, Schlagwort `Wochenplan`).
-- Fachlogik (`src/domain`) ist getrennt von HTTP, Tandoor (`src/tandoor`) und Home Assistant (`src/shopping`).
-- Ein Schema (`schema/plan.schema.json`, `schemaVersion` 1) und eine Validierung für alle Importwege.
+- Tandoor ist die Quelle für Rezepte (Anlegen, Essensplan-Einträge, Schlagwort `Wochenplan`, Kochprotokoll).
+- Fachlogik (`src/domain`) ist getrennt von HTTP, Tandoor (`src/tandoor`), Home Assistant (`src/shopping`), Immich (`src/immich`), dem Sprachmodell (`src/llm`, `src/planner`) und MCP (`src/mcp`).
+- Ein Schema (`schema/plan.schema.json`, `schemaVersion` 1) und eine Validierung für alle Wege, auf denen ein Plan hereinkommt.
 - Zeitzone Europe/Berlin, Woche beginnt am Montag.
 
 | Phase | Inhalt | Stand |
@@ -16,8 +67,10 @@ Selbst gehostetes Essensplan-Dashboard fürs iPad: Der Mittagsplan der Familie w
 | 1 | Dashboard, Import (`POST /api/plans`, Import-Seite) | fertig |
 | 2 | Tandoor-Anbindung | fertig, Schreiben per Schalter |
 | 3 | Einkaufsliste an Bring! über Home Assistant | fertig, Senden per Schalter |
-| 4 | Remote-MCP-Server unter `/mcp` | **geplant / in Arbeit** |
-| 5 | Bewertungen und Auswertung | geplant |
+| 4 | MCP-Server unter `/mcp` (statischer Bearer-Token) | fertig, aus ohne `MCP_TOKEN` |
+| 5 | Bewertungen, „nicht gekocht“, Verschieben, Auswertung; Bewertungen als Tandoor-Kochprotokoll | fertig |
+| 6 | Foto-Diashow aus Immich | fertig |
+| 7 | Planung im Dashboard per Gemini ([Einrichtung](docs/gemini-einrichten.md)) | fertig, braucht `GEMINI_API_KEY` |
 
 ## Einrichtung mit Docker Compose
 
@@ -50,6 +103,9 @@ curl http://localhost:3000/health   # {"status":"ok"}
 | `HA_TOKEN` | Langlebiges Zugriffstoken von Home Assistant |
 | `HA_TODO_ENTITY` | Entitäts-ID der Bring!-Liste (Standard `todo.einkaufen`) |
 | `HA_WRITE` | Probelauf-Schalter: `false` = nichts wird an Bring! gesendet |
+| `MCP_TOKEN` | Statischer Bearer-Token für `/mcp` (mind. 32 Zeichen). Leer = MCP aus |
+| `GEMINI_API_KEY`, `GEMINI_MODEL` | Planung im Dashboard (Standardmodell `gemini-2.5-flash`). Leer = Planung aus, siehe [docs/gemini-einrichten.md](docs/gemini-einrichten.md) |
+| `IMMICH_ENABLED`, `IMMICH_URL`, `IMMICH_API_KEY` | Diashow aus Immich (Favoriten); Key nur mit Leserechten |
 
 Die `.env` gehört nie ins Repository.
 
@@ -83,9 +139,9 @@ server {
 }
 ```
 
-### MCP: `mcp.example.com` (öffentlich, nur Auth-Pfade) – *geplant / in Arbeit (Phase 4)*
+### MCP: `mcp.example.com` (optional, nur wenn du MCP nutzt)
 
-Claude verbindet sich aus der Cloud, der Endpunkt muss daher öffentlich per HTTPS auf Port 443 erreichbar sein. Nur `/mcp` und die Pfade der Anmeldung dürfen durch; Dashboard und `/api` bleiben gesperrt. Die Auth-Pfade (`/.well-known/`, `/authorize`, `/token`, `/register`) kommen erst mit der OAuth-Umsetzung dazu und können bis dahin auskommentiert bleiben.
+Nur nötig, wenn Claude aus der Cloud den MCP-Server erreichen soll; dann muss der Endpunkt per HTTPS auf Port 443 öffentlich sein. Es darf nur `/mcp` durch, Dashboard und `/api` bleiben gesperrt. Die Anmeldung ist ein statischer Bearer-Token (`MCP_TOKEN`); einen OAuth-Server gibt es bewusst nicht. Ob die Claude-Weboberfläche einen statischen Token akzeptiert, ist ungeprüft; Claude Code und API-Clients können den Header setzen. Ohne MCP-Nutzung diesen Host gar nicht einrichten.
 
 ```nginx
 server {
@@ -107,12 +163,6 @@ server {
         proxy_buffering off;
         proxy_read_timeout 300s;
     }
-
-    # OAuth-Anmeldung (sobald umgesetzt)
-    location /.well-known/ { proxy_pass http://127.0.0.1:3000; proxy_set_header Host $host; proxy_set_header X-Forwarded-Proto $scheme; }
-    location = /authorize  { proxy_pass http://127.0.0.1:3000; proxy_set_header Host $host; proxy_set_header X-Forwarded-Proto $scheme; }
-    location = /token      { proxy_pass http://127.0.0.1:3000; proxy_set_header Host $host; proxy_set_header X-Forwarded-Proto $scheme; }
-    location = /register   { proxy_pass http://127.0.0.1:3000; proxy_set_header Host $host; proxy_set_header X-Forwarded-Proto $scheme; }
 
     # alles andere gesperrt
     location / { return 404; }
@@ -218,11 +268,14 @@ Playwright einmalig: `npx playwright install chromium webkit` (unter Linux zusä
 | `POST /api/plans` (`?dryRun=1`) | Woche importieren, idempotent | Bearer |
 | `GET /api/shopping/:weekStart`, `POST …/send` | Einkaufsvorschau, an Bring! senden | – (Heimnetz) |
 | `GET /api/tandoor/status`, `POST /api/tandoor/sync`, `POST /api/tandoor/rebuild/:weekStart` | Tandoor | Status offen, Rest Bearer |
-| `/mcp` | MCP-Server für Claude | **geplant / in Arbeit (Phase 4)** |
+| `/mcp` | MCP-Server für Claude (Werkzeuge: `get_plan_schema`, `save_week_plan`, `get_week_plan`, `get_recent_meals`, `get_known_recipes`, `search_recipes`) | Bearer (`MCP_TOKEN`) |
+| `PUT /api/plans/:weekStart/meals/:date/state`, `POST …/move`, `GET /api/overview`, `GET /api/known-recipes` | Bewertung, Notiz, Verschieben, Auswertung | – (Heimnetz) |
+| `GET /api/planner`, `POST /api/planner/propose`, `…/swap`, `…/accept`, `/api/preferences` | Planung per Gemini, Vorlieben | – (Heimnetz, 20 Planungen/Stunde) |
+| `GET/PUT /api/slideshow`, `GET /api/slideshow/images`, `/asset/:id` | Diashow-Einstellungen und Bilder aus Immich | – (Heimnetz) |
 
 Ein Import ist idempotent: Dieselbe Woche ersetzt die vorhandene, die alte Fassung bleibt als Version erhalten. Plan-Format und Skill-Anbindung: [docs/skill-anbindung.md](docs/skill-anbindung.md).
 
-> Hinweis: `/api` und das Dashboard gehören nicht ins öffentliche Internet. Nur der MCP-Host (`mcp.example.com`) wird später nach außen freigegeben.
+> Hinweis: `/api` und das Dashboard gehören nicht ins öffentliche Internet. Nur der MCP-Host (`mcp.example.com`) kommt, falls überhaupt, nach außen. Schreibende Dashboard-Endpunkte (Bewertung, Planung, Bring!-Versand) haben keinen Token und sind für Heimnetz oder VPN gedacht.
 
 ## Diashow aus Immich (Phase 6)
 
