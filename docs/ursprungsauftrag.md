@@ -18,7 +18,7 @@ Im Repo liegt `beispielplan.json` mit einer vollständigen Woche. Nutze sie als 
 ## Architektur
 
 - Ein Container, TypeScript, Node LTS, SQLite in einem Volume. Kein Redis, kein separater Datenbankserver.
-- Zielsystem ist ein sparsamer Heimserver (AMD GX-420GI, x86-64, 32 GB RAM, Proxmox mit etwa 10 Gästen). Ziel im Leerlauf: unter 200 MB RAM und kaum CPU-Last.
+- Zielsystem ist ein sparsamer Heimserver. Ziel im Leerlauf: unter 200 MB RAM und kaum CPU-Last.
 - Fachlogik von HTTP, MCP, Tandoor und Home Assistant trennen, damit die Anbindungen einzeln testbar und abschaltbar sind.
 - Zuständigkeiten: Tandoor ist die Quelle für Rezepte. Die App ist die Quelle für den Wochenplan und behält je Gericht eine Rezeptkopie. Sie bleibt dadurch benutzbar, wenn Tandoor nicht erreichbar ist.
 
