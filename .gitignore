@@ -9,3 +9,4 @@ playwright-report/
 data-server.*
 .env.*
 !.env.example
+tmp_log.log
