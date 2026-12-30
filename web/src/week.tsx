@@ -188,7 +188,7 @@ export function CalendarSettings() {
     <section class="feedback" data-testid="calendar-settings">
       <h2>Kalender: Personen</h2>
       {!info.enabled && <p class="note">Der Kalender ist nicht eingerichtet: Trage in der <code>.env</code> die geheime iCal-Adresse als <code>CALENDAR_ICAL_URLS</code> ein (siehe README) und starte neu.</p>}
-      <p class="muted">Ein Termin „<strong>Jonas: Zahnarzt</strong>“ erscheint in der Spalte von Jonas mit dem Titel „Zahnarzt“ und der Uhrzeit. Mehrere Namen gehen mit Komma oder „und“. Alles ohne bekannten Namen landet unter „Familie“.</p>
+      <p class="muted">Ein Termin „<strong>Jonas: Zahnarzt</strong>“ erscheint in der Zeile von Jonas am jeweiligen Tag mit dem Titel „Zahnarzt“ und der Uhrzeit. Mehrere Namen gehen mit Komma oder „und“. Alles ohne bekannten Namen landet unter „Familie“.</p>
       <ul class="plainlist">
         {people.map((p, i) => (
           <li key={p.name} class="pref">

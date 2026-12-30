@@ -50,7 +50,12 @@ function tokenOk(req: FastifyRequest, expected: string): boolean {
 export function buildApp(opts: AppOptions): FastifyInstance {
   const { config, service } = opts;
   const now = opts.now ?? (() => new Date());
-  const app = Fastify({ logger: opts.logger ?? false, bodyLimit: 1024 * 1024 });
+  const app = Fastify({ logger: opts.logger ?? false, bodyLimit: 1024 * 1024, trustProxy: config.trustProxy });
+  app.addHook('onSend', async (_req, reply) => {
+    reply.header('x-content-type-options', 'nosniff');
+    reply.header('x-frame-options', 'DENY');
+    reply.header('referrer-policy', 'no-referrer');
+  });
 
   app.get('/health', async () => ({ status: 'ok' }));
 
@@ -212,8 +217,10 @@ export function buildApp(opts: AppOptions): FastifyInstance {
     if (!p) return reply.code(400).send({ error: 'bad_request', message: 'Erwartet { "text": "…" } (nicht leer, höchstens 100 Einträge).' });
     return { preference: p, preferences: settings.preferences() };
   });
-  app.delete<{ Params: { id: string } }>('/api/preferences/:id', async (req) => {
-    settings.removePreference(Number(req.params.id));
+  app.delete<{ Params: { id: string } }>('/api/preferences/:id', async (req, reply) => {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id)) return reply.code(400).send({ error: 'bad_request', message: 'Ungültige ID.' });
+    settings.removePreference(id);
     return { preferences: settings.preferences() };
   });
 
@@ -227,10 +234,16 @@ export function buildApp(opts: AppOptions): FastifyInstance {
     if (!opts.calendar) return reply.code(404).send({ error: 'disabled', message: 'Der Kalender ist nicht eingerichtet (CALENDAR_ICAL_URLS fehlt).' });
     return { enabled: true, people: opts.calendar.setPeople(req.body?.people) };
   });
+  let lastManualRefresh = 0;
   app.post('/api/calendar/refresh', async (_req, reply) => {
     if (!opts.calendar) return reply.code(404).send({ error: 'disabled', message: 'Der Kalender ist nicht eingerichtet (CALENDAR_ICAL_URLS fehlt).' });
-    await opts.calendar.refresh(true);
-    await opts.calendar.whenIconsDone();
+    // Missbrauchsschutz: häufige Klicks lösen keinen neuen Abruf der Google-Adresse aus
+    if (Date.now() - lastManualRefresh > 10_000) {
+      lastManualRefresh = Date.now();
+      await opts.calendar.refresh(true);
+    }
+    // Auf neue Icons höchstens kurz warten; sie erscheinen sonst beim nächsten Laden
+    await Promise.race([opts.calendar.whenIconsDone(), new Promise((r) => setTimeout(r, 8000).unref())]);
     return { ok: true };
   });
 

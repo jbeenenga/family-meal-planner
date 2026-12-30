@@ -22,6 +22,7 @@ export interface Config {
   geminiModel: string;
   geminiIconModel: string;
   geminiRpm: number;
+  trustProxy: boolean;
   geminiThinking: string;
   geminiBaseUrl: string;
   /** Geheime iCal-Adressen, durch Komma getrennt; leer = Kalender aus */
@@ -55,6 +56,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     mcpToken: env.MCP_TOKEN ?? '',
     geminiApiKey: env.GEMINI_API_KEY ?? '',
     geminiModel: env.GEMINI_MODEL ?? 'gemini-3.5-flash',
+    trustProxy: env.TRUST_PROXY === 'true',
     geminiRpm: env.GEMINI_RPM === undefined || env.GEMINI_RPM === '' ? 5 : Math.max(0, Number(env.GEMINI_RPM) || 0),
     geminiThinking: env.GEMINI_THINKING ?? 'low',
     geminiIconModel: env.GEMINI_ICON_MODEL ?? 'gemini-3.5-flash-lite',

@@ -98,6 +98,14 @@ describe('Kalender-Dienst', () => {
   });
 });
 
+describe('Alte Serien', () => {
+  it('täglicher Termin seit Jahren verschwindet nicht (Limit zählt nur im Fenster)', () => {
+    const text = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'BEGIN:VEVENT', 'UID:alt', 'DTSTART:20180101T070000Z', 'DTEND:20180101T073000Z', 'RRULE:FREQ=DAILY', 'SUMMARY:Tabletten', 'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
+    const r = expandIcs(text, '2027-01-04', '2027-01-10');
+    expect(r.map((e) => e.date)).toEqual(['2027-01-04', '2027-01-05', '2027-01-06', '2027-01-07', '2027-01-08', '2027-01-09', '2027-01-10']);
+  });
+});
+
 describe('Icons für Termine', () => {
   const mk = (llm: { generateJson: (r: { system: string; prompt: string }) => Promise<unknown> }) => {
     const settings = new SettingsStore();
@@ -125,23 +133,32 @@ describe('Icons für Termine', () => {
     expect(prompts[0]).not.toContain('Jonas');
     const w = svc.forWeek('2027-01-04').events;
     expect(w.find((e) => e.title === 'Zahnarzt')!.icon).toBe('🦷');
-    expect(w.find((e) => e.title === 'Ausflug Schule')!.icon).toBeUndefined(); // ungültig verworfen
-    // nur noch der verworfene Titel wird erneut gefragt
+    expect(w.find((e) => e.title === 'Ausflug Schule')!.icon).toBe('📌'); // ungültige Antwort: Standard-Icon, nicht erneut gefragt
     prompts.length = 0;
     await svc.ensureIcons();
-    expect(prompts[0]).toContain('- Ausflug Schule');
-    expect(prompts[0]).not.toContain('- Zahnarzt');
+    expect(prompts.filter((p) => p.includes('- Ausflug Schule') || p.includes('- Zahnarzt'))).toEqual([]);
   });
 
-  it('Modellfehler stören den Kalender nicht und werden später wiederholt', async () => {
-    let fail = true;
-    const svc = mk({ generateJson: async () => (fail ? Promise.reject(new Error('503')) : { icons: { Zahnarzt: '🦷' } }) });
+  it('Modellfehler stören den Kalender nicht und lösen eine Pause aus (keine Anfrage bei jedem Abruf)', async () => {
+    let calls = 0;
+    const svc = mk({ generateJson: async () => { calls++; throw new Error('503'); } });
     await svc.refresh(true);
     await svc.whenIconsDone();
-    await expect(svc.ensureIcons()).rejects.toThrow();
+    expect(calls).toBe(1);
+    expect(svc.forWeek('2027-01-04').events.every((e) => !e.icon)).toBe(true);
     expect(svc.forWeek('2027-01-04').events.length).toBeGreaterThan(3);
-    fail = false;
     await svc.ensureIcons();
-    expect(svc.forWeek('2027-01-04').events.find((e) => e.title === 'Zahnarzt')!.icon).toBe('🦷');
+    expect(calls).toBe(1);
+  });
+
+  it('sendet nie den Teil vor dem Doppelpunkt, auch bei unbekannten Namen', async () => {
+    const prompts: string[] = [];
+    const text = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'BEGIN:VEVENT', 'UID:o1', 'DTSTART:20270105T150000Z', 'DTEND:20270105T160000Z', 'SUMMARY:Oma: Kaffeetrinken', 'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
+    const svc = new CalendarService(new SettingsStore(), { urls: ['https://x.example/a.ics'], fetch: (async () => new Response(text)) as unknown as typeof fetch, iconLlm: { model: 'f', generateJson: async (r) => { prompts.push(r.prompt); return { icons: { Kaffeetrinken: '☕' } }; } } }, () => new Date('2027-01-04T08:00:00Z'));
+    await svc.refresh(true);
+    await svc.whenIconsDone();
+    expect(prompts[0]).toContain('- Kaffeetrinken');
+    expect(prompts[0]).not.toContain('Oma');
+    expect(svc.forWeek('2027-01-04').events[0]!.icon).toBe('☕');
   });
 });

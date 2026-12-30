@@ -4,8 +4,18 @@ services:
     image: wochenplaner:latest
     container_name: wochenplaner
     restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
     ports:
-      - "3000:3000"
+      # Nicht ins Internet stellen. BIND_ADDRESS=127.0.0.1 setzen, wenn nginx auf demselben Host läuft
+      - "${BIND_ADDRESS:-0.0.0.0}:3000:3000"
     env_file:
       - .env
     environment:

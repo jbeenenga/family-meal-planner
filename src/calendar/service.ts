@@ -1,5 +1,5 @@
 import type { SettingsStore } from '../domain/settings.js';
-import { addDays } from '../domain/dates.js';
+import { addDays, todayInBerlin } from '../domain/dates.js';
 import { expandIcs, type CalEvent } from './ics.js';
 import type { LlmPort } from '../llm/port.js';
 import { assign, PALETTE, type AssignedEvent, type Person } from './people.js';
@@ -34,6 +34,8 @@ const KEY = 'calendar.cache';
 const PEOPLE = 'calendar.people';
 const ICONS = 'calendar.icons';
 
+/** Für das Icon zählt nur der Titel; ein Präfix „Name: “ (auch unbekannter Namen) wird nie an Gemini gesendet. */
+export const iconTitle = (title: string) => title.replace(/^[^:\n]{1,40}:\s+/, '');
 export const iconKey = (title: string) => title.trim().toLowerCase().replace(/\s+/g, ' ');
 /** Genau ein Emoji, nichts sonst */
 export const isEmoji = (s: unknown): s is string => typeof s === 'string' && s.length <= 14 && /^\p{Extended_Pictographic}(\uFE0F|\u200D\p{Extended_Pictographic}|\p{Emoji_Modifier})*$/u.test(s);
@@ -73,11 +75,22 @@ export class CalendarService {
   }
 
   /** Ruft alle Kalender ab. Fehlgeschlagene behalten ihren letzten Stand. Mindestens 30 s Abstand, außer force. */
-  async refresh(force = false): Promise<void> {
+  refresh(force = false): Promise<void> {
+    if (this.inflight) return this.inflight; // parallele Abrufe zusammenlegen
     const t = Date.now();
-    if (!force && t - this.lastRefresh < 30_000) return;
+    if (!force && t - this.lastRefresh < 30_000) return Promise.resolve();
     this.lastRefresh = t;
-    const today = this.now().toISOString().slice(0, 10);
+    this.inflight = this.doRefresh().finally(() => {
+      this.inflight = null;
+    });
+    return this.inflight;
+  }
+
+  private inflight: Promise<void> | null = null;
+  private iconsRetryAt = 0;
+
+  private async doRefresh(): Promise<void> {
+    const today = todayInBerlin(this.now());
     const from = addDays(today, -(this.o.daysBack ?? 14));
     const to = addDays(today, this.o.daysAhead ?? 90);
     const cache = this.cache();
@@ -109,17 +122,17 @@ export class CalendarService {
 
   /** Fragt für neue Terminnamen (ohne Personenpräfix) einmalig Emojis ab. Fehler: beim nächsten Abruf erneut. */
   async ensureIcons(): Promise<number> {
-    if (!this.o.iconLlm || this.iconsBusy) return 0;
+    if (!this.o.iconLlm || this.iconsBusy || Date.now() < this.iconsRetryAt) return 0;
     this.iconsBusy = true;
     try {
       const known = this.settings.getJson<Record<string, string>>(ICONS) ?? {};
       const people = this.people();
-      const today = this.now().toISOString().slice(0, 10);
+      const today = todayInBerlin(this.now());
       const todo = new Map<string, string>();
       for (const s of Object.values(this.cache())) {
         for (const e of s.events) {
           if (e.date < today) continue;
-          const t = assign(e, people).title;
+          const t = iconTitle(assign(e, people).title);
           if (!(iconKey(t) in known) && !todo.has(iconKey(t))) todo.set(iconKey(t), t);
         }
       }
@@ -132,13 +145,15 @@ export class CalendarService {
       let added = 0;
       for (const t of titles) {
         const icon = raw?.icons?.[t] ?? Object.entries(raw?.icons ?? {}).find(([k]) => iconKey(k) === iconKey(t))?.[1];
-        if (isEmoji(icon)) {
-          known[iconKey(t)] = icon;
-          added++;
-        }
+        // Antwort ohne gültiges Emoji: 📌 merken, damit der Titel nicht bei jedem Abruf neu gefragt wird
+        known[iconKey(t)] = isEmoji(icon) ? icon : '📌';
+        added++;
       }
-      if (added > 0) this.settings.setJson(ICONS, known);
+      this.settings.setJson(ICONS, known);
       return added;
+    } catch (e) {
+      this.iconsRetryAt = Date.now() + 3_600_000; // bei Fehlern (Limit, Ausfall) eine Stunde Pause
+      throw e;
     } finally {
       this.iconsBusy = false;
     }
@@ -153,7 +168,7 @@ export class CalendarService {
       .flatMap((s) => s.events)
       .filter((e) => e.date >= weekStart && e.date <= weekEnd)
       .map((e) => assign(e, people))
-      .map((e) => ({ ...e, icon: icons[iconKey(e.title)] }))
+      .map((e) => ({ ...e, icon: icons[iconKey(iconTitle(e.title))] }))
       .sort((a, b) => a.date.localeCompare(b.date) || Number(!!b.allDay) - Number(!!a.allDay) || (a.start ?? '').localeCompare(b.start ?? ''));
     const fetched = sources.map((s) => s.fetchedAt).filter((x): x is string => !!x).sort();
     return { enabled: true, fetchedAt: fetched.at(-1) ?? null, errors: sources.map((s) => s.error).filter((x): x is string => !!x), people, events };

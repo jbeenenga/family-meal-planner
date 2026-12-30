@@ -70,8 +70,8 @@ export function expandIcs(text: string, from: string, to: string, maxPerEvent = 
         uid,
         date: d,
         start: first && a.time ? a.time : null,
-        end: isLast && b.time && b.time !== '00:00' && (first ? true : true) ? b.time : null,
-        allDay: !a.time || !first || (!isLast && !!a.time && !first),
+        end: isLast && b.time && b.time !== '00:00' ? b.time : null,
+        allDay: !a.time || !first,
         title,
       });
     }
@@ -89,11 +89,14 @@ export function expandIcs(text: string, from: string, to: string, maxPerEvent = 
     const ev = new ICAL.Event(v);
     for (const x of exceptions.get(uid) ?? []) ev.relateException(new ICAL.Event(x));
     const it = ev.iterator();
-    for (let n = 0; n < maxPerEvent; n++) {
+    // Vorkommen vor dem Fenster zählen nicht gegen das Limit (nur gegen eine grobe Obergrenze), sonst verschwinden alte Serien
+    for (let n = 0, inWindow = 0; n < 100_000 && inWindow < maxPerEvent; n++) {
       const next = it.next();
       if (!next) break;
       const det = ev.getOccurrenceDetails(next);
-      if (parts(det.startDate).date > to) break;
+      const day = parts(det.startDate).date;
+      if (day > to) break;
+      if (day >= from) inWindow++;
       if (String(det.item.component.getFirstPropertyValue('status') ?? '').toUpperCase() === 'CANCELLED') continue;
       emit(uid, det.item.summary || ev.summary || '(ohne Titel)', det.startDate, det.endDate);
     }

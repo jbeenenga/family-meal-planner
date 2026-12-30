@@ -89,6 +89,7 @@ export class Planner {
     const seen = new Set<string>();
     const week = Array.from({ length: 7 }, (_, i) => addDays(req.weekStart, i));
     for (const d of days) {
+      if (!d || typeof d !== 'object') throw new PlannerError('Ungültige Tagesangabe.');
       if (!week.includes(d.date) || seen.has(d.date)) throw new PlannerError(`Ungültiger oder doppelter Tag: ${String(d.date)}`);
       seen.add(d.date);
       const ok = (n: unknown) => Number.isInteger(n) && (n as number) >= 0 && (n as number) <= 30;

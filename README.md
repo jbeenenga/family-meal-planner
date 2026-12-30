@@ -50,7 +50,7 @@ flowchart LR
 | **Planer + Google Gemini** | Fragt, wer wann isst, und schlägt Gerichte vor (bekannte gut bewertete und neue). Einzelne Gerichte lassen sich mit Begründung tauschen; Begründungen können als feste Vorlieben gemerkt werden. Gemini bekommt nur Essensdaten, keine Zugangsdaten. |
 | **Tandoor** | Quelle für Rezepte: Die App legt Rezepte an (Schlagwort `Wochenplan`), trägt den Essensplan ein und schreibt Bewertungen als Kochprotokoll. |
 | **Home Assistant → Bring!** | Die Einkaufsliste geht nach Vorschau und Auswahl über die Home-Assistant-Aktion `todo.add_item` an Bring!. Nie automatisch, nie doppelt. |
-| **Google Kalender** | Termine der Familie: „Jonas: Zahnarzt“ erscheint in der Überblick-Seite in der Spalte von Jonas, neben dem Essen des Tages. Abruf über die geheime iCal-Adresse, alle 15 Minuten. |
+| **Google Kalender** | Termine der Familie: „Jonas: Zahnarzt“ erscheint in der Überblick-Seite in der Zeile von Jonas unter dem Tag, direkt unter dem Essen. Abruf über die geheime iCal-Adresse, alle 15 Minuten. |
 | **Immich** | Liefert Favoriten für die Diashow, die nach einigen Minuten ohne Bedienung startet (zeitgesteuert einstellbar). Der API-Key bleibt im Server. |
 | **MCP-Server `/mcp` + Claude (optional)** | Alternativer Planungsweg: Claude (mit dem Skill `familien-wochenplan`) liest bekannte Rezepte samt Bewertung und spielt Pläne ein. Aus, solange `MCP_TOKEN` leer ist. |
 
@@ -110,7 +110,7 @@ curl http://localhost:3000/health   # {"status":"ok"}
 | `MCP_TOKEN` | Statischer Bearer-Token für `/mcp` (mind. 32 Zeichen). Leer = MCP aus |
 | `GEMINI_API_KEY`, `GEMINI_MODEL`, `GEMINI_ICON_MODEL`, `GEMINI_RPM`, `GEMINI_THINKING` | Planung im Dashboard (Standard `gemini-3.5-flash`), Termin-Icons mit dem kleineren `gemini-3.5-flash-lite`. `GEMINI_RPM` (Standard 5) begrenzt die Anfragen pro Minute und Modell, die App wartet dann selbst. Leer = Planung aus, siehe [docs/gemini-einrichten.md](docs/gemini-einrichten.md) |
 | `CALENDAR_ICAL_URLS`, `CALENDAR_REFRESH_MINUTES` | Geheime iCal-Adresse(n) des Google-Kalenders (mehrere durch Komma), Abrufintervall in Minuten (Standard 15). Leer = Kalender aus. Die Adresse ist ein Geheimnis |
-| `CALENDAR_ICONS` | `true` (Standard): Gemini wählt je Terminname einmalig ein Emoji (nur der Titel ohne Personenname wird gesendet, Ergebnis wird gespeichert). `false` = aus. Braucht `GEMINI_API_KEY` |
+| `CALENDAR_ICONS` | `true` (Standard): Gemini wählt je Terminname einmalig ein Emoji (gesendet wird nur der Titel ohne den Teil vor dem Doppelpunkt, das Ergebnis wird gespeichert; kein passendes Emoji ergibt 📌 und wird nicht erneut gefragt). `false` = aus. Braucht `GEMINI_API_KEY` |
 | `IMMICH_ENABLED`, `IMMICH_URL`, `IMMICH_API_KEY` | Diashow aus Immich (Favoriten); Key nur mit Leserechten |
 
 Die `.env` gehört nie ins Repository.
@@ -281,7 +281,7 @@ Playwright einmalig: `npx playwright install chromium webkit` (unter Linux zusä
 
 Ein Import ist idempotent: Dieselbe Woche ersetzt die vorhandene, die alte Fassung bleibt als Version erhalten. Plan-Format und Skill-Anbindung: [docs/skill-anbindung.md](docs/skill-anbindung.md).
 
-> Hinweis: `/api` und das Dashboard gehören nicht ins öffentliche Internet. Nur der MCP-Host (`mcp.example.com`) kommt, falls überhaupt, nach außen. Schreibende Dashboard-Endpunkte (Bewertung, Planung, Bring!-Versand) haben keinen Token und sind für Heimnetz oder VPN gedacht.
+> **Sicherheitshinweis:** `/api` und das Dashboard gehören nicht ins öffentliche Internet. Nur der MCP-Host (`mcp.example.com`) kommt, falls überhaupt, nach außen. Schreibende Dashboard-Endpunkte (Bewertung, Planung inkl. Gemini-Kosten, Bring!-Versand, Kalenderabruf) haben keinen Token und sind für Heimnetz oder VPN gedacht. Port 3000 ist standardmäßig an alle Schnittstellen des Hosts gebunden: Keine Portweiterleitung im Router einrichten. Läuft nginx auf demselben Host, setze `BIND_ADDRESS=127.0.0.1` und `TRUST_PROXY=true` in der `.env`.
 
 ## Diashow aus Immich (Phase 6)
 
@@ -298,7 +298,7 @@ Die Seite „Überblick“ zeigt für jeden Tag das Essen und die Termine jeder 
 2. Neu starten (`docker compose up -d`).
 3. Unter „Einstellungen“ → „Kalender: Personen“ die Namen anlegen (mit Wunschfarbe).
 
-**Termine benennen:** `Name: Titel`, z. B. `Jonas: Zahnarzt`. Es erscheint in der Spalte von Jonas als „Zahnarzt“, die Uhrzeit kommt aus dem Termin und steht klein darüber (ganztägige Termine als „ganztägig“). Mehrere Personen: `Mia, Anna: Schwimmen` oder `Mia und Anna: Schwimmen`. Termine ohne bekannten Namen stehen in der Spalte „Familie“. Wiederkehrende, mehrtägige und verschobene Termine werden unterstützt, abgesagte nicht angezeigt.
+**Termine benennen:** `Name: Titel`, z. B. `Jonas: Zahnarzt`. Es erscheint in der Zeile von Jonas am jeweiligen Tag als „Zahnarzt“, die Uhrzeit kommt aus dem Termin und steht klein darüber (ganztägige Termine als „ganztägig“). Mehrere Personen: `Mia, Anna: Schwimmen` oder `Mia und Anna: Schwimmen`. Termine ohne bekannten Namen stehen in der Zeile „Familie“. Wiederkehrende, mehrtägige und verschobene Termine werden unterstützt, abgesagte nicht angezeigt.
 
 Der Abruf läuft alle 15 Minuten; fällt der Kalender aus, bleibt der letzte Stand sichtbar und ein Hinweis erscheint. Bei Bedarf unter „Einstellungen“ → „Kalender jetzt abrufen“.
 

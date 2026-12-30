@@ -22,7 +22,7 @@ const service = new PlanService(db);
 
 // Startinhalt: Beispielplan, solange noch nichts gespeichert ist
 const examplePath = fileURLToPath(new URL('../../beispielplan.json', import.meta.url));
-if (service.listWeeks().length === 0 && process.env.SEED_EXAMPLE !== 'false' && existsSync(examplePath)) {
+if (service.listWeeks().length === 0 && process.env.SEED_EXAMPLE === 'true' && existsSync(examplePath)) {
   const r = validatePlan(JSON.parse(readFileSync(examplePath, 'utf8')));
   if (r.ok) service.import(r.plan);
 }
@@ -73,7 +73,8 @@ const settings = new SettingsStore(db);
 const llm = config.geminiApiKey ? new GeminiClient({ apiKey: config.geminiApiKey, model: config.geminiModel, baseUrl: config.geminiBaseUrl || undefined, requestsPerMinute: config.geminiRpm, thinkingLevel: config.geminiThinking }) : undefined;
 const planner = llm ? new Planner(llm, service, settings) : undefined;
 
-const iconLlm = config.geminiApiKey && config.calendarIcons ? new GeminiClient({ apiKey: config.geminiApiKey, model: config.geminiIconModel, baseUrl: config.geminiBaseUrl || undefined, requestsPerMinute: config.geminiRpm, thinkingLevel: config.geminiThinking }) : undefined;
+// Gleiches Modell: derselbe Client, damit sich beide das Limit pro Minute teilen
+const iconLlm = config.geminiApiKey && config.calendarIcons ? (config.geminiIconModel === config.geminiModel ? llm : new GeminiClient({ apiKey: config.geminiApiKey, model: config.geminiIconModel, baseUrl: config.geminiBaseUrl || undefined, requestsPerMinute: config.geminiRpm, thinkingLevel: config.geminiThinking })) : undefined;
 const calendar = config.calendarUrls.length ? new CalendarService(settings, { urls: config.calendarUrls, iconLlm }) : undefined;
 
 const app = buildApp({ config, service, webRoot, tandoor, shopping, mcp, immich, planner, calendar, settings, logger: true });
