@@ -46,7 +46,10 @@ export function buildApp(opts: AppOptions): FastifyInstance {
     if (!config.importToken || !tokenOk(req, config.importToken)) return reply.code(401).send({ error: 'unauthorized', message: 'Token fehlt oder ist falsch.' });
     const weeks = service.listWeeks().slice(0, 8);
     const results: Record<string, unknown> = {};
-    for (const w of weeks) results[w] = await opts.tandoor.sync.syncWeek(w);
+    for (const w of weeks) {
+      results[w] = await opts.tandoor.sync.syncWeek(w);
+      await opts.tandoor.sync.syncFeedback(w).catch(() => undefined);
+    }
     return { ...tandoorMeta(), ...opts.tandoor.sync.status(), results };
   });
 
@@ -114,6 +117,8 @@ export function buildApp(opts: AppOptions): FastifyInstance {
     }
     const st = service.setState(weekStart, date, 'lunch', patch);
     if (!st) return reply.code(404).send({ error: 'no_meal', message: 'Gericht nicht gefunden.' });
+    // Bewertung ins Tandoor-Kochprotokoll: im Hintergrund, ein Fehler dort ändert nichts am Speichern
+    if (opts.tandoor && ('rating' in b || 'note' in b)) void opts.tandoor.sync.syncFeedback(weekStart).catch((e: unknown) => req.log.warn({ err: String(e) }, 'tandoor feedback'));
     return st;
   });
 

@@ -60,6 +60,10 @@ const MIGRATIONS: string[] = [
     PRIMARY KEY (week_start, name_key)
   );
   `,
+  `
+  ALTER TABLE meal_state ADD COLUMN cooklog_id INTEGER;
+  ALTER TABLE meal_state ADD COLUMN cooklog_sig TEXT;
+  `,
 ];
 
 export function openDb(path: string): Db {

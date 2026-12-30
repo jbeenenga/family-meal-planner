@@ -3,6 +3,9 @@ import { isRecipeRef } from '../domain/types.js';
 import { recipeHash, type PlanService } from '../domain/planService.js';
 import type { TandoorPort } from './port.js';
 
+/** Bewertung der App → Sterne im Tandoor-Kochprotokoll */
+export const STARS: Record<string, number> = { again: 5, ok: 3, never: 1 };
+
 export type SyncState = 'synced' | 'pending' | 'failed' | 'planned';
 
 export interface SyncOptions {
@@ -108,6 +111,57 @@ export class TandoorSync {
   }
 
   /**
+   * Überträgt Bewertungen (Sterne) und Notizen als Kochprotokoll nach Tandoor: ein Eintrag je Gericht,
+   * bei Änderung aktualisiert, bei entfernter Bewertung gelöscht. Ohne Schreibrecht passiert nichts.
+   */
+  async syncFeedback(weekStart: string): Promise<{ created: number; updated: number; deleted: number; pending: number; errors: string[] }> {
+    const out = { created: 0, updated: 0, deleted: 0, pending: 0, errors: [] as string[] };
+    const stored = this.plans.get(weekStart);
+    if (!stored) return out;
+    type Row = { date: string; meal_type: string; rating: string | null; note: string | null; tandoor_recipe_id: number | null; cooklog_id: number | null; cooklog_sig: string | null };
+    const rows = this.db.prepare('SELECT * FROM meal_state WHERE week_start = ?').all(weekStart) as Row[];
+    for (const r of rows) {
+      const want = r.rating ? `${r.rating}|${r.note ?? ''}` : null;
+      if (want === r.cooklog_sig) continue;
+      if (r.tandoor_recipe_id == null && want !== null) continue;
+      if (!this.opts.write) {
+        out.pending++;
+        continue;
+      }
+      const where = [weekStart, r.date, r.meal_type] as const;
+      try {
+        if (want === null) {
+          if (r.cooklog_id != null) await this.tandoor.deleteCookLog(r.cooklog_id);
+          this.db.prepare('UPDATE meal_state SET cooklog_id=NULL, cooklog_sig=NULL WHERE week_start=? AND date=? AND meal_type=?').run(...where);
+          out.deleted++;
+          continue;
+        }
+        const meal = stored.plan.meals.find((m) => m.date === r.date && m.mealType === r.meal_type);
+        const servings = meal ? (isRecipeRef(meal.recipe) ? (meal.eaters ? meal.eaters.adults + meal.eaters.children : 1) : meal.recipe.servings) : 1;
+        const res = await this.tandoor.upsertCookLog({ id: r.cooklog_id, recipeId: r.tandoor_recipe_id!, servings, rating: STARS[r.rating!]!, comment: r.note ?? '' });
+        this.db.prepare('UPDATE meal_state SET cooklog_id=?, cooklog_sig=? WHERE week_start=? AND date=? AND meal_type=?').run(res.id, want, ...where);
+        if (r.cooklog_id == null) out.created++;
+        else out.updated++;
+      } catch (e) {
+        out.errors.push(safeMessage(e));
+        out.pending++;
+      }
+    }
+    return out;
+  }
+
+  /** Anzahl noch nicht übertragener Bewertungen (alle Wochen). */
+  feedbackPending(): number {
+    const rows = this.db.prepare('SELECT rating, note, cooklog_sig, tandoor_recipe_id FROM meal_state').all() as {
+      rating: string | null;
+      note: string | null;
+      cooklog_sig: string | null;
+      tandoor_recipe_id: number | null;
+    }[];
+    return rows.filter((r) => (r.rating ? `${r.rating}|${r.note ?? ''}` : null) !== r.cooklog_sig && !(r.rating && r.tandoor_recipe_id == null)).length;
+  }
+
+  /**
    * Baut eine Woche in Tandoor neu auf: löscht Essensplan-Einträge und Rezepte, die die App selbst angelegt hat
    * (Schlagwort Wochenplan + Kennung), und überträgt danach neu. Fremde Rezepte werden nie gelöscht.
    */
@@ -160,12 +214,12 @@ export class TandoorSync {
   }
 
   /** Offene Übertragungen aller Wochen (für die Statusanzeige und die Wiederholung). */
-  status(): { pending: number; failed: number; planned: number; synced: number; lastError: string | null } {
+  status(): { pending: number; failed: number; planned: number; synced: number; lastError: string | null; feedbackPending: number } {
     const rows = this.db.prepare('SELECT state, COUNT(*) AS n FROM tandoor_sync GROUP BY state').all() as { state: string; n: number }[];
     const n = (s: string) => rows.find((r) => r.state === s)?.n ?? 0;
     const e = this.db.prepare("SELECT last_error FROM tandoor_sync WHERE state='failed' ORDER BY updated_at DESC LIMIT 1").get() as
       | { last_error: string }
       | undefined;
-    return { pending: n('pending'), failed: n('failed'), planned: n('planned'), synced: n('synced'), lastError: e?.last_error ?? null };
+    return { pending: n('pending'), failed: n('failed'), planned: n('planned'), synced: n('synced'), lastError: e?.last_error ?? null, feedbackPending: this.feedbackPending() };
   }
 }

@@ -57,9 +57,12 @@ if (tandoor) {
   const t = tandoor;
   const retry = () => {
     const s = t.sync.status();
-    if (s.failed + s.pending === 0) return;
+    if (s.failed + s.pending + s.feedbackPending === 0) return;
     void (async () => {
-      for (const w of service.listWeeks().slice(0, 8)) await t.sync.syncWeek(w).catch(() => undefined);
+      for (const w of service.listWeeks().slice(0, 8)) {
+        if (s.failed + s.pending > 0) await t.sync.syncWeek(w).catch(() => undefined);
+        await t.sync.syncFeedback(w).catch(() => undefined);
+      }
     })();
   };
   setInterval(retry, 10 * 60 * 1000).unref();

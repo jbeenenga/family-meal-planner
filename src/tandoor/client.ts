@@ -45,7 +45,7 @@ export class TandoorClient implements TandoorPort {
     this.doFetch = o.fetch ?? fetch;
   }
 
-  private async req<T>(method: 'GET' | 'POST' | 'DELETE', path: string, body?: unknown): Promise<T> {
+  private async req<T>(method: 'GET' | 'POST' | 'PATCH' | 'DELETE', path: string, body?: unknown): Promise<T> {
     if (method !== 'GET' && !this.o.allowWrite) throw new Error(`Schreibzugriff gesperrt (${method} ${path})`);
     let res: Response;
     try {
@@ -143,6 +143,28 @@ export class TandoorClient implements TandoorPort {
   async deleteMealPlanEntry(id: number): Promise<void> {
     try {
       await this.req<void>('DELETE', `/api/meal-plan/${id}/`);
+    } catch (e) {
+      if (e instanceof Error && e.message.endsWith('HTTP 404')) return;
+      throw e;
+    }
+  }
+
+  async upsertCookLog(e: { id: number | null; recipeId: number; servings: number; rating: number; comment: string }): Promise<{ id: number }> {
+    const body = { recipe: e.recipeId, servings: e.servings, rating: e.rating, comment: e.comment };
+    if (e.id != null) {
+      try {
+        return await this.req<{ id: number }>('PATCH', `/api/cook-log/${e.id}/`, body);
+      } catch (err) {
+        // Eintrag in Tandoor von Hand gelöscht: neu anlegen
+        if (!(err instanceof Error && err.message.endsWith('HTTP 404'))) throw err;
+      }
+    }
+    return this.req<{ id: number }>('POST', '/api/cook-log/', body);
+  }
+
+  async deleteCookLog(id: number): Promise<void> {
+    try {
+      await this.req<void>('DELETE', `/api/cook-log/${id}/`);
     } catch (e) {
       if (e instanceof Error && e.message.endsWith('HTTP 404')) return;
       throw e;

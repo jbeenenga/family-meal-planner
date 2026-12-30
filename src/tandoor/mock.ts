@@ -47,6 +47,22 @@ export class MockTandoor implements TandoorPort {
     return { id };
   }
 
+  cookLogs = new Map<number, { recipeId: number; rating: number; comment: string }>();
+
+  async upsertCookLog(e: { id: number | null; recipeId: number; servings: number; rating: number; comment: string }) {
+    this.check();
+    const id = e.id != null && this.cookLogs.has(e.id) ? e.id : this.nextId++;
+    this.calls.push(`${e.id != null && this.cookLogs.has(e.id) ? 'update' : 'create'}-cooklog:${e.recipeId}:${e.rating}`);
+    this.cookLogs.set(id, { recipeId: e.recipeId, rating: e.rating, comment: e.comment });
+    return { id };
+  }
+
+  async deleteCookLog(id: number) {
+    this.check();
+    this.calls.push(`delete-cooklog:${id}`);
+    this.cookLogs.delete(id);
+  }
+
   async isOwnRecipe(id: number) {
     this.check();
     return this.recipes.get(id)?.key !== undefined;

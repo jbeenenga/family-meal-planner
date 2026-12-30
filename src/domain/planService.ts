@@ -128,13 +128,15 @@ export class PlanService {
       note: string | null;
       status: string | null;
       tandoor_recipe_id: number | null;
+      cooklog_id: number | null;
+      cooklog_sig: string | null;
     };
     const old = this.db.prepare('SELECT * FROM meal_state WHERE week_start = ?').all(plan.weekStart) as Row[];
     this.db.prepare('DELETE FROM meal_state WHERE week_start = ?').run(plan.weekStart);
     const claimed = new Set<Row>();
     const insert = this.db.prepare(
-      `INSERT INTO meal_state (week_start, date, meal_type, recipe_key, recipe_hash, rating, note, status, tandoor_recipe_id)
-       VALUES (?,?,?,?,?,?,?,?,?)`,
+      `INSERT INTO meal_state (week_start, date, meal_type, recipe_key, recipe_hash, rating, note, status, tandoor_recipe_id, cooklog_id, cooklog_sig)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?)`,
     );
     for (const meal of plan.meals) {
       const h = recipeHash(meal);
@@ -152,6 +154,8 @@ export class PlanService {
         prev?.note ?? null,
         prev?.status ?? null,
         prev?.tandoor_recipe_id ?? planTandoorId,
+        prev?.cooklog_id ?? null,
+        prev?.cooklog_sig ?? null,
       );
     }
   }

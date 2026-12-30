@@ -16,6 +16,10 @@ export interface TandoorPort {
   deleteRecipe(id: number): Promise<void>;
   /** Löscht einen Essensplan-Eintrag. Bereits gelöschter gilt als Erfolg. */
   deleteMealPlanEntry(id: number): Promise<void>;
+  /** Legt den Kochprotokoll-Eintrag (Bewertung 1–5 und Kommentar) an oder aktualisiert ihn, wenn id gesetzt ist. */
+  upsertCookLog(entry: { id: number | null; recipeId: number; servings: number; rating: number; comment: string }): Promise<{ id: number }>;
+  /** Löscht einen Kochprotokoll-Eintrag. Bereits gelöschter gilt als Erfolg. */
+  deleteCookLog(id: number): Promise<void>;
   /** Adresse des Rezepts in der Tandoor-Weboberfläche. */
   recipeUrl(id: number): string;
 }

@@ -139,3 +139,44 @@ describe('Neu aufbauen', () => {
     expect(tandoor.recipes.size).toBe(7);
   });
 });
+
+describe('Bewertungen im Kochprotokoll', () => {
+  const D = '2027-01-04';
+  it('legt Eintrag an, aktualisiert bei Änderung, löscht bei entfernter Bewertung, keine Dubletten', async () => {
+    await sync().syncWeek(W);
+    plans.setState(W, D, 'lunch', { rating: 'again', note: 'lecker' });
+    expect(await sync().syncFeedback(W)).toMatchObject({ created: 1, updated: 0, pending: 0 });
+    const [log] = [...tandoor.cookLogs.values()];
+    expect(log).toMatchObject({ rating: 5, comment: 'lecker' });
+    expect(await sync().syncFeedback(W)).toMatchObject({ created: 0, updated: 0 });
+    plans.setState(W, D, 'lunch', { rating: 'never' });
+    expect(await sync().syncFeedback(W)).toMatchObject({ created: 0, updated: 1 });
+    expect(tandoor.cookLogs.size).toBe(1);
+    expect([...tandoor.cookLogs.values()][0]!.rating).toBe(1);
+    plans.setState(W, D, 'lunch', { rating: null });
+    expect(await sync().syncFeedback(W)).toMatchObject({ deleted: 1 });
+    expect(tandoor.cookLogs.size).toBe(0);
+  });
+
+  it('Eintrag überlebt Verschieben und unveränderten Re-Import', async () => {
+    await sync().syncWeek(W);
+    plans.setState(W, D, 'lunch', { rating: 'ok' });
+    await sync().syncFeedback(W);
+    plans.import(example());
+    expect(await sync().syncFeedback(W)).toMatchObject({ created: 0, updated: 0 });
+  });
+
+  it('ohne Schreibrecht: nichts in Tandoor, Bewertung bleibt offen; bei Ausfall später nachholen', async () => {
+    await sync().syncWeek(W);
+    plans.setState(W, D, 'lunch', { rating: 'again' });
+    expect(await sync({ write: false, mealPlan: true }).syncFeedback(W)).toMatchObject({ created: 0, pending: 1 });
+    expect(tandoor.cookLogs.size).toBe(0);
+    tandoor.down = true;
+    const r = await sync().syncFeedback(W);
+    expect(r.errors).toHaveLength(1);
+    tandoor.down = false;
+    expect(sync().feedbackPending()).toBe(1);
+    expect(await sync().syncFeedback(W)).toMatchObject({ created: 1 });
+    expect(sync().feedbackPending()).toBe(0);
+  });
+});
