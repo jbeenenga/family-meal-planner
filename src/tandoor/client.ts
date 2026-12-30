@@ -171,6 +171,14 @@ export class TandoorClient implements TandoorPort {
     }
   }
 
+  async searchRecipes(query: string, limit: number): Promise<{ id: number; name: string; rating: number | null }[]> {
+    const r = await this.req<{ results?: { id: number; name: string; rating?: number | null }[] }>(
+      'GET',
+      `/api/recipe/?query=${encodeURIComponent(query)}&page_size=${Math.min(Math.max(limit, 1), 25)}`,
+    );
+    return (r.results ?? []).map((x) => ({ id: x.id, name: x.name, rating: x.rating ?? null }));
+  }
+
   recipeUrl(id: number): string {
     return `${this.base}/recipe/${id}/`;
   }

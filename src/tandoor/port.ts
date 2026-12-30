@@ -20,6 +20,8 @@ export interface TandoorPort {
   upsertCookLog(entry: { id: number | null; recipeId: number; servings: number; rating: number; comment: string }): Promise<{ id: number }>;
   /** Löscht einen Kochprotokoll-Eintrag. Bereits gelöschter gilt als Erfolg. */
   deleteCookLog(id: number): Promise<void>;
+  /** Sucht Rezepte nach Name (nur lesend). */
+  searchRecipes(query: string, limit: number): Promise<{ id: number; name: string; rating: number | null }[]>;
   /** Adresse des Rezepts in der Tandoor-Weboberfläche. */
   recipeUrl(id: number): string;
 }

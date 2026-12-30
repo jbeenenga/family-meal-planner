@@ -8,13 +8,18 @@ import { PlanService, RATINGS, STATUSES, type StatePatch } from '../domain/planS
 import { formatIssues, planSchema, validatePlan } from '../domain/validate.js';
 import type { TandoorSync } from '../tandoor/sync.js';
 import type { ShoppingService } from '../shopping/service.js';
+import { registerMcp } from '../mcp/server.js';
+import type { TandoorPort } from '../tandoor/port.js';
+import type { Db } from '../store/db.js';
 
 export interface AppOptions {
   config: Config;
   service: PlanService;
   webRoot?: string;
   /** Tandoor-Anbindung; fehlt sie, ist sie aus */
-  tandoor?: { sync: TandoorSync; baseUrl: string; write: boolean };
+  tandoor?: { sync: TandoorSync; baseUrl: string; write: boolean; port?: TandoorPort };
+  /** MCP-Server unter /mcp; fehlt er, ist er aus */
+  mcp?: { token: string; db: Db };
   /** Bring!-Anbindung über Home Assistant; fehlt sie, ist sie aus */
   shopping?: ShoppingService;
   logger?: boolean;
@@ -143,6 +148,8 @@ export function buildApp(opts: AppOptions): FastifyInstance {
         .map((r) => ({ ...r, recipe: undefined })),
     };
   });
+
+  if (opts.mcp) registerMcp(app, { token: opts.mcp.token, db: opts.mcp.db, service, tandoor: opts.tandoor, now });
 
   app.get('/api/schema', async () => planSchema);
 

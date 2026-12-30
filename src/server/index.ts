@@ -6,6 +6,7 @@ import { validatePlan } from '../domain/validate.js';
 import { openDb } from '../store/db.js';
 import { TandoorClient } from '../tandoor/client.js';
 import { TandoorSync } from '../tandoor/sync.js';
+import type { TandoorPort } from '../tandoor/port.js';
 import { HaShopping } from '../shopping/ha.js';
 import { ShoppingService } from '../shopping/service.js';
 import { buildApp } from './app.js';
@@ -21,7 +22,7 @@ if (service.listWeeks().length === 0 && process.env.SEED_EXAMPLE !== 'false' && 
   if (r.ok) service.import(r.plan);
 }
 
-let tandoor: { sync: TandoorSync; baseUrl: string; write: boolean } | undefined;
+let tandoor: { sync: TandoorSync; baseUrl: string; write: boolean; port?: TandoorPort } | undefined;
 if (config.tandoorEnabled) {
   if (!config.tandoorUrl || !config.tandoorToken) {
     console.error('TANDOOR_ENABLED ist gesetzt, aber TANDOOR_URL oder TANDOOR_TOKEN fehlt. Tandoor bleibt aus.');
@@ -33,6 +34,7 @@ if (config.tandoorEnabled) {
       allowWrite: config.tandoorWrite,
     });
     tandoor = {
+      port: client,
       sync: new TandoorSync(db, service, client, { write: config.tandoorWrite, mealPlan: config.tandoorMealPlan }),
       baseUrl: config.tandoorUrl,
       write: config.tandoorWrite,
@@ -50,7 +52,13 @@ if (config.haEnabled) {
 }
 
 const webRoot = fileURLToPath(new URL('../../web/dist', import.meta.url));
-const app = buildApp({ config, service, webRoot, tandoor, shopping, logger: true });
+let mcp: { token: string; db: typeof db } | undefined;
+if (config.mcpToken) {
+  if (config.mcpToken.length < 32) console.error('MCP_TOKEN ist zu kurz (mindestens 32 Zeichen). MCP bleibt aus.');
+  else mcp = { token: config.mcpToken, db };
+}
+
+const app = buildApp({ config, service, webRoot, tandoor, shopping, mcp, logger: true });
 
 // Offene Übertragungen regelmäßig wiederholen (Tandoor war evtl. nicht erreichbar)
 if (tandoor) {

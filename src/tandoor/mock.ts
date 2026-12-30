@@ -63,6 +63,14 @@ export class MockTandoor implements TandoorPort {
     this.cookLogs.delete(id);
   }
 
+  async searchRecipes(query: string, limit: number) {
+    this.check();
+    return [...this.recipes.entries()]
+      .filter(([, r]) => r.recipe.name.toLowerCase().includes(query.toLowerCase()))
+      .slice(0, limit)
+      .map(([id, r]) => ({ id, name: r.recipe.name, rating: null }));
+  }
+
   async isOwnRecipe(id: number) {
     this.check();
     return this.recipes.get(id)?.key !== undefined;

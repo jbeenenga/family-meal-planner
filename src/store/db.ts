@@ -64,6 +64,15 @@ const MIGRATIONS: string[] = [
   ALTER TABLE meal_state ADD COLUMN cooklog_id INTEGER;
   ALTER TABLE meal_state ADD COLUMN cooklog_sig TEXT;
   `,
+  `
+  CREATE TABLE mcp_log (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    at TEXT NOT NULL,
+    tool TEXT NOT NULL,
+    ok INTEGER NOT NULL,
+    detail TEXT
+  );
+  `,
 ];
 
 export function openDb(path: string): Db {
