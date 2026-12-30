@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-FROM node:22-bookworm-slim AS build
+FROM node:26-bookworm-slim AS build
 WORKDIR /app
 # Compiler nur in dieser Stufe: better-sqlite3 wird bei Bedarf selbst gebaut
 RUN apt-get update && apt-get install -y --no-install-recommends python3 make g++ \
@@ -12,7 +12,7 @@ COPY schema ./schema
 COPY web ./web
 RUN npm run build && npm prune --omit=dev
 
-FROM node:22-bookworm-slim
+FROM node:26-bookworm-slim
 ENV NODE_ENV=production PORT=3000 DATABASE_PATH=/data/wochenplaner.db TZ=Europe/Berlin
 WORKDIR /app
 COPY --from=build /app/node_modules ./node_modules
