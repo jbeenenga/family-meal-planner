@@ -46,7 +46,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     haWrite: bool(env.HA_WRITE),
     mcpToken: env.MCP_TOKEN ?? '',
     geminiApiKey: env.GEMINI_API_KEY ?? '',
-    geminiModel: env.GEMINI_MODEL ?? 'gemini-2.5-flash',
+    geminiModel: env.GEMINI_MODEL ?? 'gemini-flash-latest',
     geminiBaseUrl: env.GEMINI_BASE_URL ?? '',
     immichEnabled: bool(env.IMMICH_ENABLED),
     immichUrl: env.IMMICH_URL ?? '',

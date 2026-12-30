@@ -104,7 +104,7 @@ curl http://localhost:3000/health   # {"status":"ok"}
 | `HA_TODO_ENTITY` | Entitäts-ID der Bring!-Liste (Standard `todo.einkaufen`) |
 | `HA_WRITE` | Probelauf-Schalter: `false` = nichts wird an Bring! gesendet |
 | `MCP_TOKEN` | Statischer Bearer-Token für `/mcp` (mind. 32 Zeichen). Leer = MCP aus |
-| `GEMINI_API_KEY`, `GEMINI_MODEL` | Planung im Dashboard (Standardmodell `gemini-2.5-flash`). Leer = Planung aus, siehe [docs/gemini-einrichten.md](docs/gemini-einrichten.md) |
+| `GEMINI_API_KEY`, `GEMINI_MODEL` | Planung im Dashboard (Standardmodell `gemini-flash-latest`). Leer = Planung aus, siehe [docs/gemini-einrichten.md](docs/gemini-einrichten.md) |
 | `IMMICH_ENABLED`, `IMMICH_URL`, `IMMICH_API_KEY` | Diashow aus Immich (Favoriten); Key nur mit Leserechten |
 
 Die `.env` gehört nie ins Repository.

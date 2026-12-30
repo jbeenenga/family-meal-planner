@@ -159,6 +159,17 @@ describe('Gemini-Client', () => {
     expect(seen!.key).toBe('K');
     expect(seen!.body.generationConfig.responseMimeType).toBe('application/json');
   });
+  it('wiederholt bei 503 und gibt dann auf; 404 nennt das Modell', async () => {
+    let calls = 0;
+    const flaky = (async () => (++calls < 3 ? new Response('x', { status: 503 }) : ok('{"a":2}')())) as unknown as typeof fetch;
+    expect(await new GeminiClient({ apiKey: 'k', model: 'm', fetch: flaky, retryDelaysMs: [1, 1] }).generateJson({ system: '', prompt: '' })).toEqual({ a: 2 });
+    expect(calls).toBe(3);
+    const down = new GeminiClient({ apiKey: 'k', model: 'm', retryDelaysMs: [1], fetch: (async () => new Response('x', { status: 503 })) as unknown as typeof fetch });
+    await expect(down.generateJson({ system: '', prompt: '' })).rejects.toThrow(/überlastet/);
+    const gone = new GeminiClient({ apiKey: 'k', model: 'm', fetch: (async () => new Response('x', { status: 404 })) as unknown as typeof fetch });
+    await expect(gone.generateJson({ system: '', prompt: '' })).rejects.toThrow(/GEMINI_MODEL/);
+  });
+
   it('verständliche Fehler ohne Key', async () => {
     const mk = (status: number) => new GeminiClient({ apiKey: 'GEHEIM', model: 'm', fetch: (async () => new Response('x', { status })) as unknown as typeof fetch });
     await expect(mk(429).generateJson({ system: '', prompt: '' })).rejects.toThrow(/Kontingent/);
