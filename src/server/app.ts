@@ -4,7 +4,7 @@ import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify';
 import fastifyStatic from '@fastify/static';
 import type { Config } from '../config.js';
 import { todayInBerlin, weekStartOf, parseDate } from '../domain/dates.js';
-import { PlanService } from '../domain/planService.js';
+import { PlanService, RATINGS, STATUSES, type StatePatch } from '../domain/planService.js';
 import { formatIssues, planSchema, validatePlan } from '../domain/validate.js';
 import type { TandoorSync } from '../tandoor/sync.js';
 import type { ShoppingService } from '../shopping/service.js';
@@ -92,6 +92,51 @@ export function buildApp(opts: AppOptions): FastifyInstance {
     } catch (e) {
       return reply.code(409).send({ error: 'rebuild_failed', message: e instanceof Error ? e.message.slice(0, 300) : 'Fehler' });
     }
+  });
+
+  // Bewertung, Notiz, Status: vom Dashboard im Heimnetz aus, ohne Token (wie das Abhaken)
+  app.put<{ Params: { weekStart: string; date: string }; Body: unknown }>('/api/plans/:weekStart/meals/:date/state', async (req, reply) => {
+    const { weekStart, date } = req.params;
+    if (!parseDate(weekStart) || !parseDate(date)) return reply.code(400).send({ error: 'bad_date', message: 'Ungültiges Datum, erwartet YYYY-MM-DD.' });
+    const b = (req.body ?? {}) as Record<string, unknown>;
+    const patch: StatePatch = {};
+    if ('rating' in b) {
+      if (b.rating !== null && !RATINGS.includes(b.rating as never)) return reply.code(400).send({ error: 'bad_request', message: 'rating: again, ok, never oder null.' });
+      patch.rating = b.rating as StatePatch['rating'];
+    }
+    if ('status' in b) {
+      if (b.status !== null && !STATUSES.includes(b.status as never)) return reply.code(400).send({ error: 'bad_request', message: 'status: cooked, skipped oder null.' });
+      patch.status = b.status as StatePatch['status'];
+    }
+    if ('note' in b) {
+      if (b.note !== null && typeof b.note !== 'string') return reply.code(400).send({ error: 'bad_request', message: 'note: Text oder null.' });
+      patch.note = b.note as string | null;
+    }
+    const st = service.setState(weekStart, date, 'lunch', patch);
+    if (!st) return reply.code(404).send({ error: 'no_meal', message: 'Gericht nicht gefunden.' });
+    return st;
+  });
+
+  app.post<{ Params: { weekStart: string; date: string }; Body: { toDate?: unknown } }>('/api/plans/:weekStart/meals/:date/move', async (req, reply) => {
+    const { weekStart, date } = req.params;
+    const toDate = (req.body as { toDate?: unknown } | null)?.toDate;
+    if (!parseDate(weekStart) || !parseDate(date) || typeof toDate !== 'string') return reply.code(400).send({ error: 'bad_request', message: 'Erwartet { "toDate": "YYYY-MM-DD" }.' });
+    const r = service.moveMeal(weekStart, date, 'lunch', toDate);
+    if (!r.ok) return reply.code(409).send({ error: 'move_failed', message: r.message });
+    if (opts.tandoor) void opts.tandoor.sync.syncWeek(weekStart).catch((e: unknown) => req.log.warn({ err: String(e) }, 'tandoor sync'));
+    return r;
+  });
+
+  app.get('/api/overview', async () => service.overview());
+
+  app.get<{ Querystring: { minRating?: string; diet?: string; notCookedSince?: string } }>('/api/known-recipes', async (req, reply) => {
+    const q = req.query;
+    if (q.minRating && !RATINGS.includes(q.minRating as never)) return reply.code(400).send({ error: 'bad_request', message: 'minRating: again, ok oder never.' });
+    return {
+      recipes: service
+        .knownRecipes({ minRating: q.minRating as never, diet: q.diet as never, notCookedSince: q.notCookedSince })
+        .map((r) => ({ ...r, recipe: undefined })),
+    };
   });
 
   app.get('/api/schema', async () => planSchema);

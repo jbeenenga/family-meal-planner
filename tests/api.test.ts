@@ -144,3 +144,22 @@ describe('Tandoor-Anbindung', () => {
     expect(plan.refRecipes[55].name).toBe('Dinkelnudeln mit Lachs und Spinat');
   });
 });
+
+describe('API: Bewertung und Übersicht', () => {
+  it('PUT state, Validierung, move, known-recipes, overview', async () => {
+    await app.inject({ method: 'POST', url: '/api/plans', headers: auth, payload: example() });
+    const d = '2027-01-06';
+    const put = await app.inject({ method: 'PUT', url: `/api/plans/2027-01-04/meals/${d}/state`, payload: { rating: 'again', note: 'top' } });
+    expect(put.statusCode).toBe(200);
+    expect(put.json()).toMatchObject({ rating: 'again', note: 'top', status: 'cooked' });
+    const bad = await app.inject({ method: 'PUT', url: `/api/plans/2027-01-04/meals/${d}/state`, payload: { rating: 'super' } });
+    expect(bad.statusCode).toBe(400);
+    const none = await app.inject({ method: 'PUT', url: '/api/plans/2027-01-04/meals/2027-03-01/state', payload: { rating: 'ok' } });
+    expect(none.statusCode).toBe(404);
+    const taken = await app.inject({ method: 'POST', url: `/api/plans/2027-01-04/meals/${d}/move`, payload: { toDate: '2027-01-07' } });
+    expect(taken.statusCode).toBe(409);
+    const known = await app.inject('/api/known-recipes?minRating=again');
+    expect(known.json().recipes).toHaveLength(1);
+    expect((await app.inject('/api/overview')).json()).toMatchObject({ cookedMeals: 1 });
+  });
+});

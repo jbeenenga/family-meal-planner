@@ -131,3 +131,55 @@ export async function sendPlan(json: unknown, token: string, dryRun: boolean): P
     return { ok: false, status: 0, message: 'Server nicht erreichbar.' };
   }
 }
+
+export const RATING_LABEL: Record<string, { icon: string; label: string }> = {
+  again: { icon: '😋', label: 'Gern wieder' },
+  ok: { icon: '😐', label: 'Geht so' },
+  never: { icon: '👎', label: 'Nicht noch einmal' },
+};
+
+export async function saveMealState(weekStart: string, date: string, patch: Partial<Pick<MealState, 'rating' | 'note' | 'status'>>): Promise<MealState | null> {
+  try {
+    const r = await fetch(`/api/plans/${weekStart}/meals/${date}/state`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(patch) });
+    return r.ok ? ((await r.json()) as MealState) : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function moveMeal(weekStart: string, date: string, toDate: string): Promise<{ ok: boolean; message?: string }> {
+  try {
+    const r = await fetch(`/api/plans/${weekStart}/meals/${date}/move`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ toDate }) });
+    if (r.ok) return { ok: true };
+    return { ok: false, message: ((await r.json()) as { message?: string }).message ?? `Fehler ${r.status}` };
+  } catch {
+    return { ok: false, message: 'Server nicht erreichbar.' };
+  }
+}
+
+export interface KnownRecipeInfo {
+  key: string;
+  name: string;
+  diet: string;
+  rating: string | null;
+  timesCooked: number;
+  lastCooked: string | null;
+}
+
+export interface Overview {
+  recipes: number;
+  cookedMeals: number;
+  diet: Record<string, number>;
+  popular: KnownRecipeInfo[];
+  recent: KnownRecipeInfo[];
+  avoid: KnownRecipeInfo[];
+}
+
+export async function loadOverview(): Promise<Overview | null> {
+  try {
+    const r = await fetch('/api/overview');
+    return r.ok ? ((await r.json()) as Overview) : null;
+  } catch {
+    return null;
+  }
+}

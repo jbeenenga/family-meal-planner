@@ -182,3 +182,14 @@ textarea { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: .85
 .bring { margin: 1rem 0; }
 .bring__box { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 1rem 1.3rem; }
 .bring__tag { color: var(--muted); font-size: .85rem; }
+
+.feedback { margin-top: 2rem; padding: 1.4rem 1.6rem; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }
+.feedback h2 { margin-top: 0; }
+.rating { display: flex; flex-wrap: wrap; gap: .8rem; }
+.btn--rate { min-height: 64px; font-size: 1.15rem; padding: 0 1.4rem; }
+.btn.is-on { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.feedback__note { display: grid; gap: .3rem; margin: 1rem 0; font-weight: 650; }
+.feedback__note textarea { font: inherit; padding: .7rem .9rem; border-radius: 12px; border: 1px solid var(--line); background: var(--bg); color: inherit; }
+.day__rating { font-size: 1.1rem; }
+.overview section { margin: 1.6rem 0; }
+.plainlist { list-style: none; padding: 0; margin: 0; display: grid; gap: .6rem; }

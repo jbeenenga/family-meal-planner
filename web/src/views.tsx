@@ -1,5 +1,5 @@
 import { useState } from 'preact/hooks';
-import { loadShoppingPreview, sendPlan, sendToBring, type ApiPlan, type ImportOutcome, type SendOutcome, type ShoppingPreview } from './api';
+import { loadOverview, loadShoppingPreview, moveMeal, RATING_LABEL, saveMealState, sendPlan, sendToBring, type ApiPlan, type ImportOutcome, type Overview, type SendOutcome, type ShoppingPreview } from './api';
 import { useEffect } from 'preact/hooks';
 import { isRecipeRef, type Meal, type RecipeFull, type ShoppingItem } from '../../src/domain/types';
 import { addDays, formatAmount, longDate, useCheckSet, weekdayName, weekdayShort, weekTitle } from './util';
@@ -121,7 +121,11 @@ export function Home(props: { data: ApiPlan; today: string; prevWeek: string; ne
                   <span class="day__body">
                     {m ? (
                       <>
-                        <span class="day__name">{r ? r.name : 'Rezept aus Tandoor'}</span>
+                        <span class="day__name">
+                          {r ? r.name : 'Rezept aus Tandoor'}
+                          {data.state[`${d}|lunch`]?.rating && <span class="day__rating" title={RATING_LABEL[data.state[`${d}|lunch`]!.rating!]?.label}> {RATING_LABEL[data.state[`${d}|lunch`]!.rating!]?.icon}</span>}
+                          {data.state[`${d}|lunch`]?.status === 'skipped' && <span class="badge badge--warn"> nicht gekocht</span>}
+                        </span>
                         <span class="day__meta">
                           {r && <DietBadge diet={r.diet} />}
                           {r?.totalMinutes && <span>{r.totalMinutes} Min.</span>}
@@ -145,7 +149,107 @@ export function Home(props: { data: ApiPlan; today: string; prevWeek: string; ne
   );
 }
 
-export function RecipeView({ data, date }: { data: ApiPlan; date: string }) {
+function MealFeedback({ data, date, onChanged }: { data: ApiPlan; date: string; onChanged: () => void }) {
+  const st = data.state[`${date}|lunch`];
+  const [note, setNote] = useState(st?.note ?? '');
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState('');
+  const [moving, setMoving] = useState(false);
+  const free = weekDays(data.weekStart).filter((d) => !data.plan.meals.some((m) => m.date === d));
+
+  async function save(patch: Parameters<typeof saveMealState>[2]) {
+    setBusy(true);
+    const r = await saveMealState(data.weekStart, date, patch);
+    setBusy(false);
+    setMsg(r ? 'Gespeichert.' : 'Konnte nicht gespeichert werden (Server nicht erreichbar?).');
+    if (r) onChanged();
+  }
+  async function move(to: string) {
+    setBusy(true);
+    const r = await moveMeal(data.weekStart, date, to);
+    setBusy(false);
+    if (r.ok) {
+      location.hash = `#/rezept/${to}`;
+      onChanged();
+    } else setMsg(r.message ?? 'Verschieben fehlgeschlagen.');
+  }
+  const skipped = st?.status === 'skipped';
+
+  return (
+    <section class="feedback" aria-labelledby="bewertung" data-testid="feedback">
+      <h2 id="bewertung">Wie war es?</h2>
+      <div class="rating" role="group" aria-label="Bewertung">
+        {Object.entries(RATING_LABEL).map(([k, v]) => (
+          <button key={k} class={`btn btn--rate${st?.rating === k ? ' is-on' : ''}`} disabled={busy} aria-pressed={st?.rating === k} onClick={() => save({ rating: st?.rating === k ? null : (k as 'again') })}>
+            <span aria-hidden="true">{v.icon}</span> {v.label}
+          </button>
+        ))}
+      </div>
+      <label class="feedback__note">
+        <span>Notiz (optional)</span>
+        <textarea rows={2} value={note} maxLength={500} onInput={(e) => setNote((e.target as HTMLTextAreaElement).value)} onBlur={() => note !== (st?.note ?? '') && void save({ note })} placeholder="z. B. nächstes Mal mehr Käse" />
+      </label>
+      <div class="actions">
+        <button class={`btn${skipped ? ' is-on' : ''}`} disabled={busy} aria-pressed={skipped} onClick={() => save({ status: skipped ? null : 'skipped' })}>
+          {skipped ? 'Wieder als geplant markieren' : 'Nicht gekocht'}
+        </button>
+        {free.length > 0 && <button class="btn" disabled={busy} onClick={() => setMoving(!moving)}>Auf anderen Tag verschieben</button>}
+      </div>
+      {moving && (
+        <div class="actions" role="group" aria-label="Zieltag">
+          {free.map((d) => (
+            <button key={d} class="btn" disabled={busy} onClick={() => move(d)}>{weekdayName(d)}, {Number(d.slice(8))}.</button>
+          ))}
+        </div>
+      )}
+      <p class="muted" role="status">{msg}</p>
+    </section>
+  );
+}
+
+export function OverviewView() {
+  const [ov, setOv] = useState<Overview | null | undefined>(undefined);
+  useEffect(() => {
+    void loadOverview().then(setOv);
+  }, []);
+  if (ov === undefined) return <p class="loading" role="status">Lade Auswertung …</p>;
+  if (!ov) return <ErrorView message="Die Auswertung konnte nicht geladen werden." onRetry={() => location.reload()} />;
+  const dv = (k: string) => ov.diet[k] ?? 0;
+  const total = dv('vegetarian') + dv('fish') + dv('meat');
+  const pct = (n: number) => (total ? Math.round((n / total) * 100) : 0);
+  const list = (items: Overview['popular'], empty: string) =>
+    items.length === 0 ? <p class="muted">{empty}</p> : (
+      <ul class="plainlist">
+        {items.map((r) => (
+          <li key={r.key}>
+            <strong>{r.name}</strong> <DietBadge diet={r.diet} />
+            <span class="muted"> · {r.timesCooked}× gekocht{r.lastCooked ? `, zuletzt ${longDate(r.lastCooked)}` : ''}</span>
+          </li>
+        ))}
+      </ul>
+    );
+  return (
+    <div class="overview" data-testid="overview">
+      <h1>Auswertung</h1>
+      <p class="muted">{ov.cookedMeals} gekochte Gerichte aus {ov.recipes} bekannten Rezepten.</p>
+      <section>
+        <h2>Ernährung</h2>
+        {total === 0 ? <p class="muted">Noch nichts bewertet oder als gekocht markiert.</p> : (
+          <div class="chips">
+            <span class="badge badge--vegetarian">🥕 Vegetarisch {pct(dv('vegetarian'))} %</span>
+            <span class="badge badge--fish">🐟 Fisch {pct(dv('fish'))} %</span>
+            <span class="badge badge--meat">🍖 Fleisch {pct(dv('meat'))} %</span>
+          </div>
+        )}
+      </section>
+      <section><h2>Beliebt (gern wieder)</h2>{list(ov.popular, 'Noch kein Gericht mit „Gern wieder“.')}</section>
+      <section><h2>Zuletzt gekocht</h2>{list(ov.recent, 'Noch nichts gekocht.')}</section>
+      <section><h2>Besser nicht noch einmal</h2>{list(ov.avoid, 'Nichts markiert.')}</section>
+    </div>
+  );
+}
+
+export function RecipeView({ data, date, onChanged }: { data: ApiPlan; date: string; onChanged: () => void }) {
   const meal = data.plan.meals.find((m) => m.date === date);
   const [done, toggle] = useCheckSet(`wochenplaner:${data.weekStart}:${date}:check`);
   if (!meal) {
@@ -252,6 +356,7 @@ export function RecipeView({ data, date }: { data: ApiPlan; date: string }) {
           </ol>
         </section>
       </div>
+      <MealFeedback data={data} date={date} onChanged={onChanged} />
     </article>
   );
 }

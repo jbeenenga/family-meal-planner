@@ -1,7 +1,7 @@
 import { useEffect, useState, useCallback } from 'preact/hooks';
 import { loadWeek, type ApiPlan, type LoadResult } from './api';
 import { CookView } from './cook';
-import { Home, ImportView, RecipeView, ShoppingView, EmptyWeek, ErrorView } from './views';
+import { Home, ImportView, RecipeView, ShoppingView, EmptyWeek, ErrorView, OverviewView } from './views';
 import { addDays, useToday } from './util';
 import { weekStartOf } from '../../src/domain/dates';
 import { dismissTimer, formatRemaining, useTimers } from './timers';
@@ -61,10 +61,11 @@ export function App() {
 
   let body;
   if (route === 'import') body = <ImportView onSaved={reload} />;
+  else if (route === 'auswertung') body = <OverviewView />;
   else if (!result) body = <p class="loading" role="status">Lade Plan …</p>;
   else if (result.kind === 'error') body = <ErrorView message={result.message} onRetry={reload} />;
   else if (result.kind === 'none') body = <EmptyWeek weekStart={weekStart} weeks={result.weeks} today={today} />;
-  else if (route === 'rezept') body = <RecipeView data={result.data} date={parts[1] ?? today} />;
+  else if (route === 'rezept') body = <RecipeView data={result.data} date={parts[1] ?? today} onChanged={reload} />;
   else if (route === 'kochen') body = <CookView data={result.data} date={parts[1] ?? today} />;
   else if (route === 'einkauf') body = <ShoppingView data={result.data} />;
   else body = <Home data={result.data} today={today} prevWeek={addDays(weekStart, -7)} nextWeek={addDays(weekStart, 7)} isCurrent={!explicitWeek} />;
@@ -79,6 +80,7 @@ export function App() {
           <nav class="nav" aria-label="Hauptnavigation">
             <a href="#/" aria-current={route === 'heute' || route === 'woche' ? 'page' : undefined}>Woche</a>
             <a href="#/einkauf" aria-current={route === 'einkauf' ? 'page' : undefined}>Einkauf</a>
+            <a href="#/auswertung" aria-current={route === 'auswertung' ? 'page' : undefined}>Auswertung</a>
             <a href="#/import" aria-current={route === 'import' ? 'page' : undefined}>Import</a>
           </nav>
           <div class="topbar__end">

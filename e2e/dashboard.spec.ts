@@ -92,6 +92,8 @@ test('Import-Rückfallseite: Prüfen, dann Speichern; ungültiger Plan nennt den
 });
 
 test('Bring!: Vorschau, Abwahl, schon vorhandene Artikel, doppeltes Senden', async ({ page }, info) => {
+  // Fake-HA und Datenbank sind zwischen den Projekten geteilt: Senden ist nur einmal möglich
+  test.skip(info.project.name !== 'ipad-quer', 'Zustand wird vom Lauf im Querformat verbraucht');
   await page.goto('/?heute=2027-01-06#/einkauf');
   await page.getByRole('button', { name: 'An Bring! senden' }).click();
   const box = page.locator('.bring__box');
@@ -109,4 +111,20 @@ test('Bring!: Vorschau, Abwahl, schon vorhandene Artikel, doppeltes Senden', asy
   await expect(box.getByRole('checkbox', { name: /Butter/ })).toBeEnabled();
   await expect(box.getByRole('button', { name: /^1 Artikel senden/ })).toBeEnabled();
   await expect(box.locator('.bring__tag', { hasText: 'schon gesendet' }).first()).toBeVisible();
+});
+
+test('Bewertung per Tap, Notiz, Auswertung', async ({ page }) => {
+  await page.request.put('/api/plans/2027-01-04/meals/2027-01-06/state', { data: { rating: null, note: null, status: null } });
+  await page.goto('/?heute=2027-01-06#/rezept/2027-01-06');
+  const fb = page.getByTestId('feedback');
+  await fb.getByRole('button', { name: /Gern wieder/ }).click();
+  await expect(fb.getByRole('button', { name: /Gern wieder/ })).toHaveAttribute('aria-pressed', 'true');
+  await fb.getByLabel(/Notiz/).fill('Kinder waren begeistert');
+  await fb.getByLabel(/Notiz/).blur();
+  await expect(fb.getByRole('status')).toHaveText('Gespeichert.');
+  await page.reload();
+  await expect(page.getByTestId('feedback').getByLabel(/Notiz/)).toHaveValue('Kinder waren begeistert');
+  await page.goto('/?heute=2027-01-06#/auswertung');
+  await expect(page.getByTestId('overview')).toContainText('Quesadillas');
+  await expect(page.getByTestId('overview')).toContainText('Beliebt');
 });

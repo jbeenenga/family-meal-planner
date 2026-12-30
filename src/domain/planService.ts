@@ -1,6 +1,44 @@
 import { createHash } from 'node:crypto';
 import type { Db } from '../store/db.js';
-import { isRecipeRef, type Meal, type RecipeFull, type WeekPlan } from './types.js';
+import { parseDate, weekStartOf } from './dates.js';
+import { isRecipeRef, type Diet, type Meal, type RecipeFull, type WeekPlan } from './types.js';
+
+export const RATINGS = ['again', 'ok', 'never'] as const;
+export type Rating = (typeof RATINGS)[number];
+export const STATUSES = ['cooked', 'skipped'] as const;
+export type MealStatus = (typeof STATUSES)[number];
+
+export interface StatePatch {
+  rating?: Rating | null;
+  note?: string | null;
+  status?: MealStatus | null;
+}
+
+export interface KnownRecipe {
+  /** Eigener Schlüssel (bei Tandoor-Referenzen ohne Kopie: "tandoor:<id>") */
+  key: string;
+  name: string;
+  diet: Diet;
+  tandoorRecipeId: number | null;
+  rating: Rating | null;
+  notes: string[];
+  timesPlanned: number;
+  timesCooked: number;
+  lastPlanned: string;
+  lastCooked: string | null;
+  /** Neueste vollständige Rezeptkopie, falls vorhanden */
+  recipe: RecipeFull | null;
+}
+
+export interface KnownFilter {
+  minRating?: Rating;
+  diet?: Diet;
+  /** Nur Rezepte, die seit diesem Datum (YYYY-MM-DD) nicht gekocht wurden */
+  notCookedSince?: string;
+  limit?: number;
+}
+
+const RATING_SCORE: Record<Rating, number> = { never: 0, ok: 1, again: 2 };
 
 export interface MealState {
   rating: string | null;
@@ -164,6 +202,116 @@ export class PlanService {
       plan,
       state,
       refRecipes,
+    };
+  }
+
+  /** Setzt Bewertung, Notiz oder Status eines Gerichts. null löscht den Wert. */
+  setState(weekStart: string, date: string, mealType: string, patch: StatePatch): MealState | null {
+    const row = this.db
+      .prepare('SELECT rating, note, status FROM meal_state WHERE week_start=? AND date=? AND meal_type=?')
+      .get(weekStart, date, mealType) as { rating: string | null; note: string | null; status: string | null } | undefined;
+    if (!row) return null;
+    const rating = 'rating' in patch ? (patch.rating ?? null) : row.rating;
+    let note = 'note' in patch ? (patch.note ?? null) : row.note;
+    if (note !== null) note = note.trim().slice(0, 500) || null;
+    let status = 'status' in patch ? (patch.status ?? null) : row.status;
+    // Eine Bewertung heißt: gekocht (außer ausdrücklich übersprungen)
+    if (rating && !('status' in patch) && status !== 'skipped') status = 'cooked';
+    this.db
+      .prepare('UPDATE meal_state SET rating=?, note=?, status=? WHERE week_start=? AND date=? AND meal_type=?')
+      .run(rating, note, status, weekStart, date, mealType);
+    return this.get(weekStart)?.state[`${date}|${mealType}`] ?? null;
+  }
+
+  /** Verschiebt ein Gericht auf einen freien Tag derselben Woche (neue Planversion, Zustand bleibt). */
+  moveMeal(weekStart: string, date: string, mealType: string, toDate: string): { ok: true; version: number } | { ok: false; message: string } {
+    const stored = this.get(weekStart);
+    if (!stored) return { ok: false, message: 'Für diese Woche gibt es keinen Plan.' };
+    const target = parseDate(toDate);
+    if (!target || weekStartOf(toDate) !== weekStart) return { ok: false, message: 'Der Zieltag muss in derselben Woche liegen.' };
+    const plan: WeekPlan = JSON.parse(JSON.stringify(stored.plan));
+    const meal = plan.meals.find((m) => m.date === date && m.mealType === mealType);
+    if (!meal) return { ok: false, message: 'Gericht nicht gefunden.' };
+    if (plan.meals.some((m) => m.date === toDate && m.mealType === mealType)) return { ok: false, message: 'Am Zieltag steht schon ein Gericht.' };
+    meal.date = toDate;
+    plan.meals.sort((a, b) => a.date.localeCompare(b.date));
+    const imp = this.import(plan);
+    return { ok: true, version: imp.version };
+  }
+
+  /** Alle bekannten Rezepte (jeweils neuester Planstand je Woche) mit Bewertung und Kochhäufigkeit. */
+  knownRecipes(filter: KnownFilter = {}): KnownRecipe[] {
+    const weeks = this.listWeeks();
+    const map = new Map<string, KnownRecipe>();
+    for (const w of weeks.slice().reverse()) {
+      const stored = this.get(w);
+      if (!stored) continue;
+      for (const m of stored.plan.meals) {
+        const st = stored.state[`${m.date}|${m.mealType}`];
+        const ref = isRecipeRef(m.recipe);
+        const full = ref ? (stored.refRecipes[(m.recipe as { tandoorRecipeId: number }).tandoorRecipeId] ?? null) : (m.recipe as RecipeFull);
+        const tid = st?.tandoorRecipeId ?? (ref ? (m.recipe as { tandoorRecipeId: number }).tandoorRecipeId : (full?.tandoorRecipeId ?? null));
+        const key = full?.key ?? `tandoor:${tid}`;
+        const cur = map.get(key) ?? {
+          key,
+          name: full?.name ?? `Tandoor-Rezept ${tid}`,
+          diet: full?.diet ?? 'vegetarian',
+          tandoorRecipeId: tid,
+          rating: null,
+          notes: [],
+          timesPlanned: 0,
+          timesCooked: 0,
+          lastPlanned: m.date,
+          lastCooked: null,
+          recipe: full,
+        };
+        if (st?.status === 'skipped') {
+          map.set(key, cur);
+          continue;
+        }
+        cur.timesPlanned++;
+        if (m.date >= cur.lastPlanned) cur.lastPlanned = m.date;
+        if (full) {
+          cur.recipe = full;
+          cur.name = full.name;
+          cur.diet = full.diet;
+        }
+        if (tid) cur.tandoorRecipeId = tid;
+        const cooked = st?.status === 'cooked' || !!st?.rating;
+        if (cooked) {
+          cur.timesCooked++;
+          if (!cur.lastCooked || m.date >= cur.lastCooked) cur.lastCooked = m.date;
+        }
+        if (st?.rating && (cooked)) cur.rating = st.rating as Rating;
+        if (st?.note) cur.notes.push(st.note);
+        map.set(key, cur);
+      }
+    }
+    let list = [...map.values()].filter((r) => r.timesPlanned > 0);
+    if (filter.minRating) list = list.filter((r) => r.rating !== null && RATING_SCORE[r.rating] >= RATING_SCORE[filter.minRating!]);
+    if (filter.diet) list = list.filter((r) => r.diet === filter.diet);
+    if (filter.notCookedSince) list = list.filter((r) => !r.lastCooked || r.lastCooked < filter.notCookedSince!);
+    list.sort((a, b) => (RATING_SCORE[b.rating ?? 'ok'] - RATING_SCORE[a.rating ?? 'ok']) || b.timesCooked - a.timesCooked || a.name.localeCompare(b.name, 'de'));
+    return filter.limit ? list.slice(0, filter.limit) : list;
+  }
+
+  /** Auswertung für die Übersicht. */
+  overview(): { recipes: number; cookedMeals: number; diet: Record<Diet, number>; popular: KnownRecipe[]; recent: KnownRecipe[]; avoid: KnownRecipe[] } {
+    const all = this.knownRecipes();
+    const diet: Record<Diet, number> = { vegetarian: 0, fish: 0, meat: 0 };
+    for (const r of all) diet[r.diet] += r.timesCooked;
+    const slim = (r: KnownRecipe): KnownRecipe => ({ ...r, recipe: null });
+    return {
+      recipes: all.length,
+      cookedMeals: all.reduce((n, r) => n + r.timesCooked, 0),
+      diet,
+      popular: all.filter((r) => r.rating === 'again').slice(0, 10).map(slim),
+      recent: all
+        .filter((r) => r.lastCooked)
+        .sort((a, b) => b.lastCooked!.localeCompare(a.lastCooked!))
+        .slice(0, 10)
+        .map(slim),
+      avoid: all.filter((r) => r.rating === 'never').map(slim),
     };
   }
 
