@@ -17,6 +17,10 @@ export interface Config {
   haWrite: boolean;
   /** Statischer Bearer-Token für /mcp (mind. 32 Zeichen); leer = MCP aus */
   mcpToken: string;
+  /** Gemini für die Planung; leerer Key = Planung im Dashboard aus */
+  geminiApiKey: string;
+  geminiModel: string;
+  geminiBaseUrl: string;
   immichEnabled: boolean;
   immichUrl: string;
   immichApiKey: string;
@@ -41,6 +45,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     haTodoEntity: env.HA_TODO_ENTITY ?? 'todo.einkaufen',
     haWrite: bool(env.HA_WRITE),
     mcpToken: env.MCP_TOKEN ?? '',
+    geminiApiKey: env.GEMINI_API_KEY ?? '',
+    geminiModel: env.GEMINI_MODEL ?? 'gemini-2.5-flash',
+    geminiBaseUrl: env.GEMINI_BASE_URL ?? '',
     immichEnabled: bool(env.IMMICH_ENABLED),
     immichUrl: env.IMMICH_URL ?? '',
     immichApiKey: env.IMMICH_API_KEY ?? '',

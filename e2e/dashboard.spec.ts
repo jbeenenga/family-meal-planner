@@ -175,3 +175,36 @@ test('Diashow: Hochkantbild wird ganz angezeigt (verkleinert, nicht beschnitten)
     await page.request.put('/api/slideshow', { data: { enabled: false } });
   }
 });
+
+test('Planen: Vorschlag, Tauschen mit Grund, Übernehmen, Vorlieben', async ({ page }, info) => {
+  await page.goto('/?heute=2027-01-06#/planen');
+  await expect(page.getByTestId('planner')).toContainText('11. bis 17. Januar');
+  // Wochenende bleibt aus, Mittwoch ausschalten
+  await page.getByRole('checkbox', { name: /Mittwoch/ }).uncheck();
+  await page.getByLabel(/Wünsche/).fill('Dienstag etwas Schnelles');
+  await page.getByRole('button', { name: 'Plan vorschlagen' }).click();
+  const prop = page.getByTestId('proposal');
+  await expect(prop).toBeVisible();
+  const cards = prop.getByTestId('plan-card');
+  await expect(cards).toHaveCount(4);
+  await expect(cards.first()).toContainText('Neu');
+  await cards.first().getByRole('button', { name: 'Rezept ansehen' }).click();
+  await expect(cards.first()).toContainText('Möhren schneiden');
+  const before = await cards.first().locator('.plan-card__name').textContent();
+  await cards.first().getByRole('button', { name: /tauschen/ }).click();
+  await cards.first().getByLabel(/Was passt nicht/).fill('zu langweilig');
+  await cards.first().getByLabel(/Vorliebe merken/).check();
+  await cards.first().getByRole('button', { name: 'Anderes Gericht vorschlagen' }).click();
+  await expect(cards.first().locator('.plan-card__name')).not.toHaveText(before!);
+  await expect(cards).toHaveCount(4);
+  await page.screenshot({ path: `test-results/planen-${info.project.name}.png`, fullPage: true });
+  await prop.getByRole('button', { name: 'Übernehmen' }).click();
+  await expect(page).toHaveURL(/#\/woche\/2027-01-11/);
+  await expect(page.locator('.days .day').first()).toContainText('Testgericht');
+  // Vorliebe ist in den Einstellungen sichtbar und löschbar
+  await page.goto('/#/einstellungen');
+  const prefs = page.getByTestId('preferences');
+  await expect(prefs).toContainText('zu langweilig');
+  await prefs.getByRole('button', { name: /löschen/ }).first().click();
+  await expect(prefs).not.toContainText('zu langweilig');
+});

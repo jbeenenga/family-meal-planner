@@ -206,3 +206,18 @@ textarea { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: .85
 .settings__grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 1rem; margin: 1rem 0; }
 .settings__grid label { display: grid; gap: .3rem; font-weight: 650; }
 .settings select, .settings input[type=time] { min-height: 48px; font: inherit; padding: 0 .7rem; border-radius: 12px; border: 1px solid var(--line); background: var(--bg); color: inherit; }
+
+.plan-list { list-style: none; padding: 0; margin: 1rem 0; display: grid; gap: 1rem; }
+.plan-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 1.1rem 1.3rem; }
+.plan-card__head { display: flex; justify-content: space-between; align-items: center; color: var(--muted); font-weight: 650; }
+.plan-card__name { margin: .3rem 0; font-size: 1.5rem; }
+.plan-details { margin-top: .8rem; } .plan-details ol { padding-left: 1.3rem; display: grid; gap: .5rem; }
+.swap { margin-top: 1rem; padding-top: 1rem; border-top: 1px solid var(--line); }
+.plan-days { list-style: none; padding: 0; margin: 0 0 1.2rem; display: grid; gap: .6rem; }
+.plan-day { display: flex; flex-wrap: wrap; gap: 1rem; align-items: center; justify-content: space-between; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: .5rem 1rem; min-height: 64px; }
+.plan-day--off { opacity: .65; }
+.plan-day__people { display: flex; flex-wrap: wrap; gap: 1.4rem; align-items: center; }
+.stepper { display: inline-flex; align-items: center; gap: .5rem; margin-left: .4rem; }
+.stepper output { min-width: 1.6rem; text-align: center; font-weight: 800; font-size: 1.2rem; }
+.pref { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+.feedback__note input[type=text] { font: inherit; min-height: 48px; padding: 0 .9rem; border-radius: 12px; border: 1px solid var(--line); background: var(--bg); color: inherit; }

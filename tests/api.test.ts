@@ -187,3 +187,47 @@ describe('API: Diashow', () => {
     expect((await a.inject('/api/slideshow/asset/abc')).statusCode).toBe(400);
   });
 });
+
+describe('API: Planer', () => {
+  const llmAnswer = {
+    meals: [
+      { date: '2027-01-11', why: 'x', recipe: { key: 'a-gericht', name: 'A', diet: 'vegetarian', servings: 3, ingredients: [{ name: 'Möhren', amount: 1, unit: 'kg', step: 1 }], steps: ['Kochen.'] } },
+    ],
+  };
+  const withPlanner = async () => {
+    const { Planner } = await import('../src/planner/planner.js');
+    const { SettingsStore } = await import('../src/domain/settings.js');
+    const service = new PlanService(openDb(':memory:'));
+    const settings = new SettingsStore();
+    const llm = { model: 'fake', generateJson: async () => llmAnswer };
+    return buildApp({ config: loadConfig({ IMPORT_TOKEN: 'geheim-geheim' }), service, settings, planner: new Planner(llm, service, settings) });
+  };
+  const body = { weekStart: '2027-01-11', days: [{ date: '2027-01-11', adults: 2, children: 1 }], wishes: '' };
+
+  it('ohne Key nicht verfügbar', async () => {
+    expect((await app.inject('/api/planner')).json().available).toBe(false);
+    expect((await app.inject({ method: 'POST', url: '/api/planner/propose', payload: body })).statusCode).toBe(404);
+  });
+
+  it('Vorschlag, Annahme speichert (ohne Token, geprüft), Fehler sind verständlich', async () => {
+    const a = await withPlanner();
+    const prop = await a.inject({ method: 'POST', url: '/api/planner/propose', payload: body });
+    expect(prop.statusCode).toBe(200);
+    const { plan } = prop.json();
+    expect(plan.meals).toHaveLength(1);
+    expect((await a.inject({ method: 'POST', url: '/api/planner/propose', payload: { ...body, days: [] } })).statusCode).toBe(400);
+    const bad = await a.inject({ method: 'POST', url: '/api/planner/accept', payload: { plan: { ...plan, meals: [] } } });
+    expect(bad.statusCode).toBe(422);
+    const acc = await a.inject({ method: 'POST', url: '/api/planner/accept', payload: { plan } });
+    expect(acc.json()).toMatchObject({ status: 'created', weekStart: '2027-01-11' });
+    expect((await a.inject('/api/plans/2027-01-11')).statusCode).toBe(200);
+  });
+
+  it('Vorlieben: anlegen, auflisten, löschen', async () => {
+    const a = await withPlanner();
+    const p = (await a.inject({ method: 'POST', url: '/api/preferences', payload: { text: 'Kein Koriander' } })).json();
+    expect(p.preferences).toHaveLength(1);
+    expect((await a.inject({ method: 'POST', url: '/api/preferences', payload: { text: ' ' } })).statusCode).toBe(400);
+    expect((await a.inject({ method: 'DELETE', url: `/api/preferences/${p.preference.id}` })).json().preferences).toEqual([]);
+  });
+});

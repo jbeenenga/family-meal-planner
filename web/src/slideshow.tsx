@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { PreferencesPanel } from './planner';
 import { DEFAULT_SLIDESHOW, slideshowAllowedNow, type SlideshowSettings } from '../../src/domain/slideshow';
 
 export interface SlideshowInfo {
@@ -176,6 +177,7 @@ export function SettingsView() {
         </div>
         <p class="muted" role="status">{msg}</p>
       </section>
+      <PreferencesPanel />
     </div>
   );
 }

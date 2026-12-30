@@ -1,6 +1,7 @@
 import { useEffect, useState, useCallback } from 'preact/hooks';
 import { loadWeek, type ApiPlan, type LoadResult } from './api';
 import { CookView } from './cook';
+import { PlannerView, SwapView } from './planner';
 import { SettingsView, Slideshow } from './slideshow';
 import { Home, ImportView, RecipeView, ShoppingView, EmptyWeek, ErrorView, OverviewView } from './views';
 import { addDays, useToday } from './util';
@@ -64,6 +65,8 @@ export function App() {
   if (route === 'import') body = <ImportView onSaved={reload} />;
   else if (route === 'auswertung') body = <OverviewView />;
   else if (route === 'einstellungen') body = <SettingsView />;
+  else if (route === 'planen') body = <PlannerView today={today} />;
+  else if (route === 'tauschen') body = <SwapView weekStart={parts[1] ?? weekStart} date={parts[2] ?? today} />;
   else if (!result) body = <p class="loading" role="status">Lade Plan …</p>;
   else if (result.kind === 'error') body = <ErrorView message={result.message} onRetry={reload} />;
   else if (result.kind === 'none') body = <EmptyWeek weekStart={weekStart} weeks={result.weeks} today={today} />;
@@ -81,6 +84,7 @@ export function App() {
           </a>
           <nav class="nav" aria-label="Hauptnavigation">
             <a href="#/" aria-current={route === 'heute' || route === 'woche' ? 'page' : undefined}>Woche</a>
+            <a href="#/planen" aria-current={route === 'planen' ? 'page' : undefined}>Planen</a>
             <a href="#/einkauf" aria-current={route === 'einkauf' ? 'page' : undefined}>Einkauf</a>
             <a href="#/auswertung" aria-current={route === 'auswertung' ? 'page' : undefined}>Auswertung</a>
             <a href="#/einstellungen" aria-current={route === 'einstellungen' ? 'page' : undefined}>Einstellungen</a>

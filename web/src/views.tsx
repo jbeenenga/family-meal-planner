@@ -193,6 +193,7 @@ function MealFeedback({ data, date, onChanged }: { data: ApiPlan; date: string; 
         <button class={`btn${skipped ? ' is-on' : ''}`} disabled={busy} aria-pressed={skipped} onClick={() => save({ status: skipped ? null : 'skipped' })}>
           {skipped ? 'Wieder als geplant markieren' : 'Nicht gekocht'}
         </button>
+        <a class="btn" href={`#/tauschen/${data.weekStart}/${date}`}>Gefällt nicht – anderes Gericht</a>
         {free.length > 0 && <button class="btn" disabled={busy} onClick={() => setMoving(!moving)}>Auf anderen Tag verschieben</button>}
       </div>
       {moving && (

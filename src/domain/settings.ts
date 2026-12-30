@@ -16,6 +16,34 @@ export class SettingsStore {
     else this.db.prepare('INSERT INTO settings (key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').run(key, value);
   }
 
+  private memPrefs: { id: number; text: string }[] = [];
+
+  /** Feste Vorlieben und Abneigungen der Familie, fließen in jede Planung ein. */
+  preferences(): { id: number; text: string }[] {
+    if (!this.db) return [...this.memPrefs];
+    return this.db.prepare('SELECT id, text FROM preferences ORDER BY id').all() as { id: number; text: string }[];
+  }
+
+  addPreference(text: string): { id: number; text: string } | null {
+    const t = text.trim().slice(0, 300);
+    if (!t) return null;
+    const existing = this.preferences().find((p) => p.text.toLowerCase() === t.toLowerCase());
+    if (existing) return existing;
+    if (this.preferences().length >= 100) return null;
+    if (!this.db) {
+      const p = { id: this.memPrefs.length + 1, text: t };
+      this.memPrefs.push(p);
+      return p;
+    }
+    const r = this.db.prepare('INSERT INTO preferences (text, created_at) VALUES (?,?)').run(t, new Date().toISOString());
+    return { id: Number(r.lastInsertRowid), text: t };
+  }
+
+  removePreference(id: number): void {
+    if (!this.db) this.memPrefs = this.memPrefs.filter((p) => p.id !== id);
+    else this.db.prepare('DELETE FROM preferences WHERE id=?').run(id);
+  }
+
   slideshow(): SlideshowSettings {
     const raw = this.read('slideshow');
     if (!raw) return DEFAULT_SLIDESHOW;

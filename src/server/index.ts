@@ -12,6 +12,8 @@ import { ShoppingService } from '../shopping/service.js';
 import { buildApp } from './app.js';
 import { ImmichClient } from '../immich/client.js';
 import { SettingsStore } from '../domain/settings.js';
+import { GeminiClient } from '../llm/gemini.js';
+import { Planner } from '../planner/planner.js';
 
 const config = loadConfig();
 const db = openDb(config.databasePath);
@@ -66,7 +68,12 @@ if (config.immichEnabled) {
   else immich = new ImmichClient({ baseUrl: config.immichUrl, apiKey: config.immichApiKey });
 }
 
-const app = buildApp({ config, service, webRoot, tandoor, shopping, mcp, immich, settings: new SettingsStore(db), logger: true });
+const settings = new SettingsStore(db);
+const planner = config.geminiApiKey
+  ? new Planner(new GeminiClient({ apiKey: config.geminiApiKey, model: config.geminiModel, baseUrl: config.geminiBaseUrl || undefined }), service, settings)
+  : undefined;
+
+const app = buildApp({ config, service, webRoot, tandoor, shopping, mcp, immich, planner, settings, logger: true });
 
 // Offene Übertragungen regelmäßig wiederholen (Tandoor war evtl. nicht erreichbar)
 if (tandoor) {

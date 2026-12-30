@@ -13,6 +13,7 @@ import type { TandoorPort } from '../tandoor/port.js';
 import type { Db } from '../store/db.js';
 import { SettingsStore } from '../domain/settings.js';
 import type { ImmichClient } from '../immich/client.js';
+import { Planner, PlannerError } from '../planner/planner.js';
 
 export interface AppOptions {
   config: Config;
@@ -22,6 +23,8 @@ export interface AppOptions {
   tandoor?: { sync: TandoorSync; baseUrl: string; write: boolean; port?: TandoorPort };
   /** Einstellungen (Diashow); ohne Angabe nur im Speicher */
   settings?: SettingsStore;
+  /** Planung per Sprachmodell; fehlt sie, ist sie aus */
+  planner?: Planner;
   /** Immich für die Diashow; fehlt er, ist sie nicht verfügbar */
   immich?: ImmichClient;
   /** MCP-Server unter /mcp; fehlt er, ist er aus */
@@ -158,6 +161,59 @@ export function buildApp(opts: AppOptions): FastifyInstance {
   if (opts.mcp) registerMcp(app, { token: opts.mcp.token, db: opts.mcp.db, service, tandoor: opts.tandoor, now });
 
   const settings = opts.settings ?? new SettingsStore();
+  // Planung per Sprachmodell: vom Dashboard im Heimnetz aus; wegen des Kontingents begrenzt
+  const planHits: number[] = [];
+  const planAllowed = () => {
+    const t = Date.now();
+    while (planHits.length && t - planHits[0]! > 3_600_000) planHits.shift();
+    if (planHits.length >= 20) return false;
+    planHits.push(t);
+    return true;
+  };
+  const plannerError = (e: unknown, reply: { code: (n: number) => { send: (b: unknown) => unknown } }) => {
+    if (e instanceof PlannerError) return reply.code(e.kind === 'input' ? 400 : e.kind === 'invalid' ? 422 : 502).send({ error: `planner_${e.kind}`, message: e.message });
+    return reply.code(500).send({ error: 'planner_error', message: 'Unerwarteter Fehler bei der Planung.' });
+  };
+  app.get('/api/planner', async () => ({ available: !!opts.planner, preferences: settings.preferences() }));
+  app.post('/api/planner/propose', async (req, reply) => {
+    if (!opts.planner) return reply.code(404).send({ error: 'disabled', message: 'Die Planung ist nicht eingerichtet (GEMINI_API_KEY fehlt).' });
+    if (!planAllowed()) return reply.code(429).send({ error: 'rate_limited', message: 'Zu viele Planungen in der letzten Stunde.' });
+    try {
+      return await opts.planner.propose((req.body ?? {}) as never);
+    } catch (e) {
+      return plannerError(e, reply);
+    }
+  });
+  app.post<{ Body: { plan?: unknown; date?: unknown; reason?: unknown; remember?: unknown } }>('/api/planner/swap', async (req, reply) => {
+    if (!opts.planner) return reply.code(404).send({ error: 'disabled', message: 'Die Planung ist nicht eingerichtet (GEMINI_API_KEY fehlt).' });
+    const b = req.body ?? {};
+    if (typeof b.date !== 'string' || typeof b.reason !== 'string') return reply.code(400).send({ error: 'bad_request', message: 'Erwartet { plan, date, reason, remember? }.' });
+    if (!planAllowed()) return reply.code(429).send({ error: 'rate_limited', message: 'Zu viele Planungen in der letzten Stunde.' });
+    try {
+      return await opts.planner.swap(b.plan as never, b.date, b.reason, b.remember === true);
+    } catch (e) {
+      return plannerError(e, reply);
+    }
+  });
+  app.post<{ Body: { plan?: unknown } }>('/api/planner/accept', async (req, reply) => {
+    const v = validatePlan((req.body ?? {}).plan);
+    if (!v.ok) return reply.code(422).send({ error: 'validation', message: formatIssues(v.issues), issues: v.issues });
+    const imp = service.import(v.plan);
+    if (opts.tandoor) void opts.tandoor.sync.syncWeek(imp.weekStart).catch((e: unknown) => req.log.warn({ err: String(e) }, 'tandoor sync'));
+    req.log.info({ weekStart: imp.weekStart, status: imp.status, version: imp.version }, 'plan accepted from planner');
+    return imp;
+  });
+  app.get('/api/preferences', async () => ({ preferences: settings.preferences() }));
+  app.post<{ Body: { text?: unknown } }>('/api/preferences', async (req, reply) => {
+    const p = typeof req.body?.text === 'string' ? settings.addPreference(req.body.text) : null;
+    if (!p) return reply.code(400).send({ error: 'bad_request', message: 'Erwartet { "text": "…" } (nicht leer, höchstens 100 Einträge).' });
+    return { preference: p, preferences: settings.preferences() };
+  });
+  app.delete<{ Params: { id: string } }>('/api/preferences/:id', async (req) => {
+    settings.removePreference(Number(req.params.id));
+    return { preferences: settings.preferences() };
+  });
+
   app.get('/api/slideshow', async () => ({ available: !!opts.immich, settings: settings.slideshow() }));
   app.put('/api/slideshow', async (req) => ({ available: !!opts.immich, settings: settings.setSlideshow(req.body) }));
 
