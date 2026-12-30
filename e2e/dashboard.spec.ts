@@ -153,3 +153,25 @@ test('Diashow: startet nach Inaktivität, Tippen beendet sie, Zeitplan sperrt si
     await set({ enabled: false });
   }
 });
+
+test('Diashow: Hochkantbild wird ganz angezeigt (verkleinert, nicht beschnitten)', async ({ page }, info) => {
+  await page.request.put('/api/slideshow', { data: { enabled: true, idleSeconds: 3, secondsPerImage: 30, days: [1, 2, 3, 4, 5, 6, 7], from: '00:00', to: '00:00' } });
+  try {
+    await page.goto('/?heute=2027-01-06');
+    const img = page.getByTestId('slideshow').locator('.slideshow__img');
+    await expect(img).toBeVisible({ timeout: 10_000 });
+    await expect(async () => expect(await img.evaluate((el: HTMLImageElement) => el.complete && el.naturalHeight)).toBe(1200)).toPass();
+    const fit = await img.evaluate((el: HTMLImageElement) => {
+      const box = el.getBoundingClientRect();
+      const scale = Math.min(box.width / el.naturalWidth, box.height / el.naturalHeight);
+      return { shownW: el.naturalWidth * scale, shownH: el.naturalHeight * scale, fit: getComputedStyle(el).objectFit, vw: innerWidth, vh: innerHeight, boxH: box.height };
+    });
+    expect(fit.fit).toBe('contain');
+    expect(fit.boxH).toBeLessThanOrEqual(fit.vh + 1);
+    expect(fit.shownH).toBeLessThanOrEqual(fit.vh + 1);
+    expect(fit.shownW).toBeLessThanOrEqual(fit.vw + 1);
+    await page.screenshot({ path: `test-results/diashow-hochkant-${info.project.name}.png` });
+  } finally {
+    await page.request.put('/api/slideshow', { data: { enabled: false } });
+  }
+});

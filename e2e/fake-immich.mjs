@@ -12,7 +12,8 @@ createServer((req, res) => {
     }
     if (/^\/api\/assets\/[0-9a-f-]+\/thumbnail/.test(req.url)) {
       res.setHeader('content-type', 'image/svg+xml');
-      return void res.end('<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300"><rect width="400" height="300" fill="#2a6"/></svg>');
+      // Hochkantbild (400x1200) mit Rahmen, damit sichtbar ist, ob es ganz angezeigt wird
+      return void res.end('<svg xmlns="http://www.w3.org/2000/svg" width="400" height="1200"><rect width="400" height="1200" fill="#2a6"/><rect x="6" y="6" width="388" height="1188" fill="none" stroke="#fff" stroke-width="12"/></svg>');
     }
     res.writeHead(404).end('{}');
   });
