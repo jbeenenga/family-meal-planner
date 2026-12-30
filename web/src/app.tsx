@@ -52,7 +52,7 @@ export function App() {
   const [result, setResult] = useState<LoadResult | null>(null);
   const parts = hash.replace(/^#\/?/, '').split('/');
   const route = parts[0] || 'heute';
-  const explicitWeek = route === 'woche' || route === 'uebersicht' ? parts[1] : undefined;
+  const explicitWeek = route === 'woche' || route === 'uebersicht' || route === 'einkauf' ? parts[1] : undefined;
   const weekStart = explicitWeek ?? weekStartOf(today);
 
   const reload = useCallback(() => {
@@ -103,7 +103,7 @@ export function App() {
   else if (result.kind === 'none') body = <EmptyWeek weekStart={weekStart} weeks={result.weeks} today={today} />;
   else if (route === 'rezept') body = <RecipeView data={result.data} date={parts[1] ?? today} onChanged={reload} />;
   else if (route === 'kochen') body = <CookView data={result.data} date={parts[1] ?? today} />;
-  else if (route === 'einkauf') body = <ShoppingView data={result.data} />;
+  else if (route === 'einkauf') body = <ShoppingView data={result.data} prevWeek={addDays(weekStart, -7)} nextWeek={addDays(weekStart, 7)} isCurrent={!explicitWeek} />;
   else body = <Home data={result.data} today={today} prevWeek={addDays(weekStart, -7)} nextWeek={addDays(weekStart, 7)} isCurrent={!explicitWeek} />;
 
   if (auth.login) {

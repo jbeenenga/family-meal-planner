@@ -288,3 +288,6 @@ textarea { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: .85
 .login__box h1 { margin: 0; font-size: 1.8rem; }
 .login__box label { display: grid; gap: .3rem; font-weight: 650; }
 .login__box input { font: inherit; min-height: 56px; padding: 0 .9rem; border-radius: 12px; border: 1px solid var(--line); background: var(--bg); color: inherit; }
+
+.weeklinks { display: flex; flex-wrap: wrap; gap: .4rem 1.4rem; margin: .2rem 0; }
+.weeklinks a { display: inline-flex; align-items: center; min-height: 48px; padding: 0 .3rem; }

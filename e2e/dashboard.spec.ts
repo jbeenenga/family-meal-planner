@@ -256,3 +256,15 @@ test('Burger-Menü: öffnet, navigiert, schließt', async ({ page }) => {
   await page.keyboard.press('Escape');
   await expect(nav).toHaveCount(0);
 });
+
+test('Einkauf: andere Woche per Pfeil und Link aus der Wochenansicht', async ({ page }) => {
+  await page.goto(`${HEUTE}#/einkauf`);
+  await expect(page.getByRole('heading', { name: /Einkauf/ })).toContainText('4. bis 10. Januar');
+  await page.getByRole('link', { name: 'Nächste Woche' }).click();
+  await expect(page).toHaveURL(/#\/einkauf\/2027-01-11$/);
+  await expect(page.getByRole('link', { name: 'Zur aktuellen Woche' })).toBeVisible();
+  await page.getByRole('link', { name: 'Zur aktuellen Woche' }).click();
+  await page.goto(`${HEUTE}#/woche`);
+  await page.getByRole('link', { name: /Einkaufsliste dieser Woche/ }).click();
+  await expect(page).toHaveURL(/#\/einkauf\/2027-01-04$/);
+});
