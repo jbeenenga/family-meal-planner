@@ -222,24 +222,22 @@ textarea { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: .85
 .pref { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
 .feedback__note input[type=text] { font: inherit; min-height: 48px; padding: 0 .9rem; border-radius: 12px; border: 1px solid var(--line); background: var(--bg); color: inherit; }
 
-.wo__scroll { overflow-x: auto; margin-top: 1rem; }
-.wo__table { width: 100%; border-collapse: separate; border-spacing: 0 .5rem; table-layout: fixed; }
-.wo__table th:first-child { width: 4.2rem; } .wo__table th:nth-child(2) { width: 27%; }
-.wo__table td { overflow-wrap: break-word; hyphens: auto; }
-.wo__table thead th { text-align: left; font-size: 1.1rem; padding: .3rem .8rem; border-bottom: 4px solid var(--line); }
-.wo__table tbody th, .wo__table td { background: var(--surface); padding: .7rem .8rem; vertical-align: top; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
-.wo__table tbody th { border-left: 1px solid var(--line); border-radius: var(--radius) 0 0 var(--radius); text-align: center; width: 4.2rem; }
-.wo__table td:last-child { border-right: 1px solid var(--line); border-radius: 0 var(--radius) var(--radius) 0; }
-.wo__dayname { display: block; text-transform: uppercase; font-size: .8rem; letter-spacing: .08em; color: var(--muted); font-weight: 700; }
-.wo__daynum { font: 800 1.6rem var(--serif); }
-.wo__today th, .wo__today td { border-top: 3px solid var(--accent); border-bottom: 3px solid var(--accent); background: var(--accent-soft); }
-.wo__today th { border-left: 3px solid var(--accent); } .wo__today td:last-child { border-right: 3px solid var(--accent); }
-.wo__today .evt__title, .wo__today .wo__meal strong { font-size: 1.2rem; }
+.wo__scroll { overflow-x: auto; margin-top: .4rem; }
+.wo__table { width: 100%; border-collapse: separate; border-spacing: 3px; table-layout: fixed; }
+.wo__table td, .wo__table tbody th { overflow-wrap: break-word; hyphens: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: .4rem .5rem; vertical-align: top; }
+.wo__table thead th { background: none; text-align: center; padding: .2rem; border-radius: 10px; }
+.wo__corner { width: 5.2rem; }
+.wo__rowhead { text-align: left; font-size: 1rem; border-left: 6px solid var(--line) !important; }
+.wo__dayname { display: block; font: 800 1.35rem var(--serif); }
+.wo__daynum { display: block; font-size: .8rem; color: var(--muted); font-weight: 600; }
+.wo__table thead th.wo__today { background: var(--accent-soft); }
+.wo__table thead th.wo__today .wo__dayname { color: var(--accent); }
+.wo__table td.wo__today { background: var(--accent-soft); }
 .wo__past { opacity: .6; }
 .wo__meal { display: flex; flex-direction: column; gap: .3rem; align-items: flex-start; text-decoration: none; color: inherit; min-height: 48px; justify-content: center; }
 .wo__meal strong { font-size: 1.05rem; }
 .evts { list-style: none; margin: 0; padding: 0; display: grid; gap: .4rem; }
-.evt { display: flex; flex-direction: column; border-left: 5px solid var(--line); padding-left: .6rem; }
+.evt { display: flex; flex-direction: column; border-left: 4px solid var(--line); padding-left: .4rem; }
 .evt__time { color: var(--muted); font-weight: 700; font-size: .85rem; }
 .evt__title { font-size: 1.05rem; font-weight: 650; }
 .wo__stamp { text-align: right; font-size: .9rem; }
@@ -261,17 +259,25 @@ textarea { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: .85
 .main { padding-top: .6rem; }
 /* Überblick: so viel wie möglich auf einmal */
 .wo .week__head { margin: 0; } .wo .week__title { font-size: 1.3rem; } .wo .week__title small { display: block; font-size: .85rem; font-weight: 500; }
-.wo__scroll { margin-top: .4rem; }
-.wo__table { border-spacing: 0 .3rem; }
-.wo__table thead th { font-size: 1rem; padding: .1rem .6rem; }
-.wo__table tbody th, .wo__table td { padding: .4rem .6rem; }
-.wo__table th:first-child { width: 3.4rem; } .wo__table th:nth-child(2) { width: 19%; }
-.wo__daynum { font-size: 1.3rem; }
 .wo__meal { gap: .15rem; }
-.wo__meal strong { font-size: .95rem; line-height: 1.25; }
-.wo__today .evt__title, .wo__today .wo__meal strong { font-size: 1.15rem; }
+.wo__meal strong { font-size: .85rem; line-height: 1.25; }
 .evts { gap: .25rem; }
-.evt__title { font-size: 1rem; }
+.evt__title { font-size: .9rem; line-height: 1.25; }
 .evt__time { font-size: .8rem; }
 .wo__stamp { margin: .2rem 0 0; }
 .evt__icon { font-size: 1.15em; }
+.wo__table td, .wo__table tbody th { min-width: 0; overflow: hidden; overflow-wrap: anywhere; padding: .35rem .4rem; }
+.wo__corner { width: 4.4rem; }
+.wo__rowhead { font-size: .9rem; }
+.wo__meal strong { font-size: .78rem; line-height: 1.2; }
+.evt__title { font-size: .82rem; }
+.wo__past { opacity: .75; }
+.wo__table td, .wo__table tbody th { overflow-wrap: break-word; hyphens: auto; padding: .3rem .3rem; }
+.wo__corner { width: 3.9rem; }
+.wo__rowhead { font-size: .8rem; }
+.wo__meal strong { font-size: .68rem; }
+.evt__title { font-size: .72rem; }
+.evt__time { font-size: .68rem; }
+.evt { padding-left: .3rem; }
+.wo__meal, .evt, .evts, .wo__meal strong, .evt > * { min-width: 0; max-width: 100%; overflow-wrap: anywhere; hyphens: auto; }
+.wo__meal { align-items: stretch; } .wo__meal > :not(strong) { align-self: flex-start; }

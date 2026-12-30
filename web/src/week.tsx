@@ -95,24 +95,23 @@ export function WeekOverview({ weekStart, today, plan }: { weekStart: string; to
         <table class="wo__table">
           <thead>
             <tr>
-              <th scope="col">Tag</th>
-              <th scope="col">🍽 Essen</th>
-              {people.map((p) => <th scope="col" key={p.name} style={{ borderBottomColor: p.color }}>{p.name}</th>)}
-              {showFamily && <th scope="col">Familie</th>}
+              <td class="wo__corner" />
+              {days.map((d) => (
+                <th scope="col" key={d} class={d === today ? 'wo__today' : d < today ? 'wo__past' : undefined} aria-current={d === today ? 'date' : undefined}>
+                  <span class="wo__dayname">{weekdayName(d).slice(0, 2)}</span>
+                  <span class="wo__daynum">{Number(d.slice(8))}.</span>
+                </th>
+              ))}
             </tr>
           </thead>
           <tbody>
-            {days.map((d) => {
-              const m = meals.get(d);
-              const r = m ? recipeOf(m, plan ?? undefined) : null;
-              const dayEvents = events.filter((e) => e.date === d);
-              return (
-                <tr key={d} class={d === today ? 'wo__today' : d < today ? 'wo__past' : undefined} aria-current={d === today ? 'date' : undefined}>
-                  <th scope="row">
-                    <span class="wo__dayname">{weekdayName(d).slice(0, 2)}</span>
-                    <span class="wo__daynum">{Number(d.slice(8))}.</span>
-                  </th>
-                  <td>
+            <tr>
+              <th scope="row" class="wo__rowhead">🍽 Essen</th>
+              {days.map((d) => {
+                const m = meals.get(d);
+                const r = m ? recipeOf(m, plan ?? undefined) : null;
+                return (
+                  <td key={d} class={d === today ? 'wo__today' : d < today ? 'wo__past' : undefined}>
                     {m ? (
                       <a class="wo__meal" href={`#/rezept/${d}`}>
                         <strong>{r ? r.name : `Tandoor-Rezept ${isRecipeRef(m.recipe) ? m.recipe.tandoorRecipeId : ''}`}</strong>
@@ -122,23 +121,33 @@ export function WeekOverview({ weekStart, today, plan }: { weekStart: string; to
                       <span class="muted">–</span>
                     )}
                   </td>
-                  {people.map((p) => (
-                    <td key={p.name}>
-                      <ul class="evts">
-                        {dayEvents.filter((e) => e.persons.includes(p.name)).map((e, i) => <Event key={i} e={e} color={p.color} />)}
-                      </ul>
-                    </td>
-                  ))}
-                  {showFamily && (
-                    <td>
-                      <ul class="evts">
-                        {dayEvents.filter((e) => e.persons.length === 0).map((e, i) => <Event key={i} e={e} />)}
-                      </ul>
-                    </td>
-                  )}
-                </tr>
-              );
-            })}
+                );
+              })}
+            </tr>
+            {people.map((p) => (
+              <tr key={p.name}>
+                <th scope="row" class="wo__rowhead" style={{ borderLeftColor: p.color }}>{p.name}</th>
+                {days.map((d) => (
+                  <td key={d} class={d === today ? 'wo__today' : d < today ? 'wo__past' : undefined}>
+                    <ul class="evts">
+                      {events.filter((e) => e.date === d && e.persons.includes(p.name)).map((e, i) => <Event key={i} e={e} color={p.color} />)}
+                    </ul>
+                  </td>
+                ))}
+              </tr>
+            ))}
+            {showFamily && (
+              <tr>
+                <th scope="row" class="wo__rowhead">Familie</th>
+                {days.map((d) => (
+                  <td key={d} class={d === today ? 'wo__today' : d < today ? 'wo__past' : undefined}>
+                    <ul class="evts">
+                      {events.filter((e) => e.date === d && e.persons.length === 0).map((e, i) => <Event key={i} e={e} />)}
+                    </ul>
+                  </td>
+                ))}
+              </tr>
+            )}
           </tbody>
         </table>
       </div>

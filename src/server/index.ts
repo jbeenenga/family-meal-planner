@@ -70,10 +70,11 @@ if (config.immichEnabled) {
 }
 
 const settings = new SettingsStore(db);
-const llm = config.geminiApiKey ? new GeminiClient({ apiKey: config.geminiApiKey, model: config.geminiModel, baseUrl: config.geminiBaseUrl || undefined }) : undefined;
+const llm = config.geminiApiKey ? new GeminiClient({ apiKey: config.geminiApiKey, model: config.geminiModel, baseUrl: config.geminiBaseUrl || undefined, requestsPerMinute: config.geminiRpm, thinkingLevel: config.geminiThinking }) : undefined;
 const planner = llm ? new Planner(llm, service, settings) : undefined;
 
-const calendar = config.calendarUrls.length ? new CalendarService(settings, { urls: config.calendarUrls, iconLlm: config.calendarIcons ? llm : undefined }) : undefined;
+const iconLlm = config.geminiApiKey && config.calendarIcons ? new GeminiClient({ apiKey: config.geminiApiKey, model: config.geminiIconModel, baseUrl: config.geminiBaseUrl || undefined, requestsPerMinute: config.geminiRpm, thinkingLevel: config.geminiThinking }) : undefined;
+const calendar = config.calendarUrls.length ? new CalendarService(settings, { urls: config.calendarUrls, iconLlm }) : undefined;
 
 const app = buildApp({ config, service, webRoot, tandoor, shopping, mcp, immich, planner, calendar, settings, logger: true });
 

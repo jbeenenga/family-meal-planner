@@ -20,10 +20,10 @@ Für das kostenlose Kontingent musst du **keine Zahlungsdaten** hinterlegen.
 
 ```
 GEMINI_API_KEY=dein-key
-GEMINI_MODEL=gemini-flash-latest
+GEMINI_MODEL=gemini-3.5-flash
 ```
 
-- `GEMINI_MODEL` ist optional. Standard ist `gemini-flash-latest` (schnell, günstig, für diese Aufgabe gut genug). Modellnamen ändern sich: Lieferte Google „Modell nicht gefunden“, nimm den aktuellen Flash-Namen aus <https://ai.google.dev/gemini-api/docs/models>.
+- `GEMINI_MODEL` ist optional. Standard ist `gemini-3.5-flash` (schnell, günstig, für diese Aufgabe gut genug). Modellnamen ändern sich: Lieferte Google „Modell nicht gefunden“, nimm den aktuellen Flash-Namen aus <https://ai.google.dev/gemini-api/docs/models>.
 - Keine Anführungszeichen, keine Leerzeichen um das `=`.
 
 ## 4. Neu starten

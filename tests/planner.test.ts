@@ -177,4 +177,14 @@ describe('Gemini-Client', () => {
     await expect(mk(403).generateJson({ system: '', prompt: '' })).rejects.not.toThrow(/GEHEIM/);
     await expect(new GeminiClient({ apiKey: 'k', model: 'm', fetch: ok('kein json') as unknown as typeof fetch }).generateJson({ system: '', prompt: '' })).rejects.toThrow(/kein gültiges JSON/);
   });
+
+  it('hält das Limit Anfragen pro Minute ein', async () => {
+    let t = 0;
+    const waits: number[] = [];
+    const ok = (async () => new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: '{"a":1}' }] } }] }))) as unknown as typeof fetch;
+    const c = new GeminiClient({ apiKey: 'k', model: 'm', fetch: ok, requestsPerMinute: 2, now: () => t, sleep: async (ms) => { waits.push(ms); t += ms; } });
+    for (let i = 0; i < 3; i++) await c.generateJson({ system: '', prompt: '' });
+    expect(waits.length).toBe(1);
+    expect(waits[0]).toBeGreaterThanOrEqual(60_000);
+  });
 });

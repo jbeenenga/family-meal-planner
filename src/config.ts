@@ -20,6 +20,9 @@ export interface Config {
   /** Gemini für die Planung; leerer Key = Planung im Dashboard aus */
   geminiApiKey: string;
   geminiModel: string;
+  geminiIconModel: string;
+  geminiRpm: number;
+  geminiThinking: string;
   geminiBaseUrl: string;
   /** Geheime iCal-Adressen, durch Komma getrennt; leer = Kalender aus */
   calendarUrls: string[];
@@ -51,7 +54,10 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     haWrite: bool(env.HA_WRITE),
     mcpToken: env.MCP_TOKEN ?? '',
     geminiApiKey: env.GEMINI_API_KEY ?? '',
-    geminiModel: env.GEMINI_MODEL ?? 'gemini-flash-latest',
+    geminiModel: env.GEMINI_MODEL ?? 'gemini-3.5-flash',
+    geminiRpm: env.GEMINI_RPM === undefined || env.GEMINI_RPM === '' ? 5 : Math.max(0, Number(env.GEMINI_RPM) || 0),
+    geminiThinking: env.GEMINI_THINKING ?? 'low',
+    geminiIconModel: env.GEMINI_ICON_MODEL ?? 'gemini-3.5-flash-lite',
     geminiBaseUrl: env.GEMINI_BASE_URL ?? '',
     calendarUrls: (env.CALENDAR_ICAL_URLS ?? '').split(',').map((s) => s.trim()).filter(Boolean),
     calendarRefreshMinutes: Math.max(5, Number(env.CALENDAR_REFRESH_MINUTES ?? 15) || 15),

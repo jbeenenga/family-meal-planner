@@ -108,7 +108,7 @@ curl http://localhost:3000/health   # {"status":"ok"}
 | `HA_TODO_ENTITY` | Entitäts-ID der Bring!-Liste (Standard `todo.einkaufen`) |
 | `HA_WRITE` | Probelauf-Schalter: `false` = nichts wird an Bring! gesendet |
 | `MCP_TOKEN` | Statischer Bearer-Token für `/mcp` (mind. 32 Zeichen). Leer = MCP aus |
-| `GEMINI_API_KEY`, `GEMINI_MODEL` | Planung im Dashboard (Standardmodell `gemini-flash-latest`). Leer = Planung aus, siehe [docs/gemini-einrichten.md](docs/gemini-einrichten.md) |
+| `GEMINI_API_KEY`, `GEMINI_MODEL`, `GEMINI_ICON_MODEL`, `GEMINI_RPM`, `GEMINI_THINKING` | Planung im Dashboard (Standard `gemini-3.5-flash`), Termin-Icons mit dem kleineren `gemini-3.5-flash-lite`. `GEMINI_RPM` (Standard 5) begrenzt die Anfragen pro Minute und Modell, die App wartet dann selbst. Leer = Planung aus, siehe [docs/gemini-einrichten.md](docs/gemini-einrichten.md) |
 | `CALENDAR_ICAL_URLS`, `CALENDAR_REFRESH_MINUTES` | Geheime iCal-Adresse(n) des Google-Kalenders (mehrere durch Komma), Abrufintervall in Minuten (Standard 15). Leer = Kalender aus. Die Adresse ist ein Geheimnis |
 | `CALENDAR_ICONS` | `true` (Standard): Gemini wählt je Terminname einmalig ein Emoji (nur der Titel ohne Personenname wird gesendet, Ergebnis wird gespeichert). `false` = aus. Braucht `GEMINI_API_KEY` |
 | `IMMICH_ENABLED`, `IMMICH_URL`, `IMMICH_API_KEY` | Diashow aus Immich (Favoriten); Key nur mit Leserechten |
