@@ -305,3 +305,7 @@ Der Abruf läuft alle 15 Minuten; fällt der Kalender aus, bleibt der letzte Sta
 ### Bedienung und Überblick
 
 Die Navigation liegt in einem Burger-Menü (☰ oben links). Im Überblick ist die Essensspalte schmal gehalten. Ein Termin mit mehreren Namen („Jonas, Sarah: Elternabend“) erscheint bei jeder genannten Person.
+
+## Lizenz und Mitwirken
+
+MIT-Lizenz, siehe [LICENSE](LICENSE). Mitmachen ist erwünscht: [CONTRIBUTING.md](CONTRIBUTING.md). Der ursprüngliche Bauauftrag liegt als historisches Dokument unter [docs/ursprungsauftrag.md](docs/ursprungsauftrag.md).

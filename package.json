@@ -2,6 +2,7 @@
   "name": "wochenplaner",
   "version": "0.1.0",
   "private": true,
+  "license": "MIT",
   "description": "Wochenplaner: Essensplan-Dashboard fürs iPad",
   "type": "module",
   "engines": {

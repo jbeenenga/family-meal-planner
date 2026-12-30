@@ -1,3 +1,5 @@
+> **Historisches Dokument.** Das ist der ursprüngliche Bauauftrag (damals unter dem Namen „Wochentisch“). Der heutige Stand weicht ab, zum Beispiel nutzt der MCP-Server ein statisches Bearer-Token statt OAuth. Maßgeblich ist das [README](../README.md).
+
 # Auftrag: Wochentisch, das Essensplan-Dashboard fürs iPad
 
 Baue eine kleine, selbst gehostete Web-App, die den Mittagsplan unserer Familie auf einem iPad zeigt. Der Plan wird in Claude (Web und Handy) mit einem Skill erstellt und von dort direkt in die App übertragen. Rezepte werden dauerhaft in unserer bestehenden Tandoor-Instanz abgelegt. Die Einkaufsliste geht über Home Assistant an Bring!.
