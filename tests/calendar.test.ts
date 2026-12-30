@@ -1,0 +1,99 @@
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import { assign } from '../src/calendar/people.js';
+import { CalendarService } from '../src/calendar/service.js';
+import { expandIcs } from '../src/calendar/ics.js';
+import { SettingsStore } from '../src/domain/settings.js';
+
+const ics = readFileSync(new URL('./fixtures/kalender.ics', import.meta.url), 'utf8');
+const week = (from: string, to: string) => expandIcs(ics, from, to);
+
+describe('iCal lesen', () => {
+  const ev = week('2027-01-04', '2027-01-10');
+  const by = (t: string) => ev.filter((e) => e.title === t);
+
+  it('Termin mit Zeitzone Berlin', () => {
+    expect(by('Jonas: Zahnarzt')).toEqual([expect.objectContaining({ date: '2027-01-04', start: '10:00', end: '11:00', allDay: false })]);
+  });
+  it('UTC-Zeit wird nach Berlin umgerechnet', () => {
+    expect(by('Anna: Chor')[0]).toMatchObject({ date: '2027-01-05', start: '15:30' });
+  });
+  it('ganztägig ohne Uhrzeit', () => {
+    expect(by('Mia: Ausflug Schule')).toEqual([expect.objectContaining({ date: '2027-01-06', start: null, allDay: true })]);
+  });
+  it('mehrtägig: an jedem Tag, Endtag exklusiv', () => {
+    expect(by('Familie unterwegs').map((e) => e.date)).toEqual(['2027-01-07', '2027-01-08', '2027-01-09']);
+  });
+  it('wöchentlich wiederkehrend mit Ausnahme-Datum und verschobenem Termin', () => {
+    const all = week('2027-01-01', '2027-02-07').filter((e) => e.title === 'Mia, Anna: Schwimmen');
+    // Mo 4.1., (11.1. entfällt), 18.1. verschoben auf 18:00, 25.1.; danach UNTIL
+    expect(all.map((e) => `${e.date} ${e.start}`)).toEqual(['2027-01-04 17:00', '2027-01-18 18:00', '2027-01-25 17:00']);
+  });
+  it('abgesagte Termine fehlen', () => {
+    expect(ev.some((e) => e.title.includes('Abgesagt'))).toBe(false);
+  });
+  it('Sommerzeit stimmt', () => {
+    expect(week('2027-07-05', '2027-07-11').find((e) => e.title.includes('Sommertermin'))).toMatchObject({ start: '08:00' });
+  });
+});
+
+describe('Personen zuordnen', () => {
+  const people = [{ name: 'Jonas', color: '#111111' }, { name: 'Anna', color: '#222222' }, { name: 'Mia', color: '#333333' }];
+  const e = (title: string) => ({ uid: 'u', date: '2027-01-04', start: '10:00', end: null, allDay: false, title });
+  it('Name vor dem Doppelpunkt, unabhängig von Groß-/Kleinschreibung', () => {
+    expect(assign(e('jonas: Zahnarzt'), people)).toMatchObject({ persons: ['Jonas'], title: 'Zahnarzt' });
+  });
+  it('mehrere Namen', () => {
+    expect(assign(e('Mia, Anna: Schwimmen'), people).persons).toEqual(['Mia', 'Anna']);
+    expect(assign(e('Mia und Anna: Schwimmen'), people).persons).toEqual(['Mia', 'Anna']);
+  });
+  it('unbekannter Name oder kein Doppelpunkt: Familie, voller Titel', () => {
+    expect(assign(e('Oma: Besuch'), people)).toMatchObject({ persons: [], title: 'Oma: Besuch' });
+    expect(assign(e('Müllabfuhr'), people)).toMatchObject({ persons: [], title: 'Müllabfuhr' });
+    expect(assign(e('Jonas, Oma: Essen'), people).persons).toEqual([]);
+  });
+  it('Uhrzeit im Titel stört nicht', () => {
+    expect(assign(e('Anna: Arzt 10:30'), people)).toMatchObject({ persons: ['Anna'], title: 'Arzt 10:30' });
+  });
+});
+
+describe('Kalender-Dienst', () => {
+  const mk = (fetchImpl: typeof fetch) => {
+    const settings = new SettingsStore();
+    const svc = new CalendarService(settings, { urls: ['webcal://geheim.example/abc.ics'], fetch: fetchImpl }, () => new Date('2027-01-04T08:00:00Z'));
+    svc.setPeople([{ name: 'Jonas' }, { name: 'Anna' }, { name: 'Mia', color: '#ff0000' }, { name: 'jonas' }]);
+    return svc;
+  };
+  const ok = (async () => new Response(ics, { status: 200 })) as unknown as typeof fetch;
+
+  it('lädt, ordnet zu und liefert die Woche; webcal wird zu https', async () => {
+    let url = '';
+    const svc = mk((async (u: string) => ((url = u), new Response(ics))) as unknown as typeof fetch);
+    expect(svc.people().map((p) => p.name)).toEqual(['Jonas', 'Anna', 'Mia']);
+    await svc.refresh(true);
+    expect(url).toBe('https://geheim.example/abc.ics');
+    const w = svc.forWeek('2027-01-04');
+    expect(w.errors).toEqual([]);
+    expect(w.events.find((e) => e.title === 'Zahnarzt')).toMatchObject({ persons: ['Jonas'], start: '10:00' });
+    expect(w.events.find((e) => e.title === 'Familie unterwegs')!.persons).toEqual([]);
+  });
+
+  it('bei Fehlern bleibt der letzte Stand, die Fehlermeldung enthält die Adresse nicht', async () => {
+    const svc = mk(ok);
+    await svc.refresh(true);
+    (svc as unknown as { doFetch: typeof fetch }).doFetch = (async () => {
+      throw new Error('connect ECONNREFUSED https://geheim.example/abc.ics');
+    }) as unknown as typeof fetch;
+    await svc.refresh(true);
+    const w = svc.forWeek('2027-01-04');
+    expect(w.events.length).toBeGreaterThan(3);
+    expect(w.errors).toEqual(['Kalender 1: nicht lesbar oder nicht erreichbar']);
+    expect(JSON.stringify(w)).not.toContain('geheim');
+  });
+
+  it('HTTP-Fehler werden gemeldet', async () => {
+    const svc = mk((async () => new Response('x', { status: 404 })) as unknown as typeof fetch);
+    await svc.refresh(true);
+    expect(svc.forWeek('2027-01-04').errors).toEqual(['Kalender 1: HTTP 404']);
+  });
+});

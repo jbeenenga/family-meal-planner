@@ -26,6 +26,7 @@
     "ajv-formats": "^3.0.1",
     "better-sqlite3": "^13.2.0",
     "fastify": "^5.12.10",
+    "ical.js": "^2.2.1",
     "preact": "^11.3.0",
     "zod": "^4.6.7"
   },

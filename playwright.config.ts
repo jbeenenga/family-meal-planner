@@ -18,12 +18,13 @@ export default defineConfig({
   webServer: [
     { command: 'node e2e/fake-ha.mjs', url: 'http://127.0.0.1:3101/api/services/x', reuseExistingServer: false, ignoreHTTPSErrors: true, timeout: 15_000, gracefulShutdown: { signal: 'SIGTERM', timeout: 1000 } },
     { command: 'node e2e/fake-gemini.mjs', url: 'http://127.0.0.1:3103/x', reuseExistingServer: false, ignoreHTTPSErrors: true, timeout: 15_000, gracefulShutdown: { signal: 'SIGTERM', timeout: 1000 } },
+    { command: 'node e2e/fake-calendar.mjs', url: 'http://127.0.0.1:3104/geheim.ics', reuseExistingServer: false, ignoreHTTPSErrors: true, timeout: 15_000, gracefulShutdown: { signal: 'SIGTERM', timeout: 1000 } },
     { command: 'node e2e/fake-immich.mjs', url: 'http://127.0.0.1:3102/x', reuseExistingServer: false, ignoreHTTPSErrors: true, timeout: 15_000, gracefulShutdown: { signal: 'SIGTERM', timeout: 1000 } },
     {
     command: 'node --import tsx src/server/index.ts',
     url: `http://localhost:${PORT}/health`,
     reuseExistingServer: false,
-    env: { PORT: String(PORT), DATABASE_PATH: ':memory:', IMPORT_TOKEN: 'e2e-token', SEED_EXAMPLE: 'true', HA_ENABLED: 'true', HA_URL: 'http://127.0.0.1:3101', HA_TOKEN: 'fake-ha-token', HA_WRITE: 'true', GEMINI_API_KEY: 'fake-gemini-key', GEMINI_BASE_URL: 'http://127.0.0.1:3103', IMMICH_ENABLED: 'true', IMMICH_URL: 'http://127.0.0.1:3102', IMMICH_API_KEY: 'fake-immich-key' },
+    env: { PORT: String(PORT), DATABASE_PATH: ':memory:', IMPORT_TOKEN: 'e2e-token', SEED_EXAMPLE: 'true', HA_ENABLED: 'true', HA_URL: 'http://127.0.0.1:3101', HA_TOKEN: 'fake-ha-token', HA_WRITE: 'true', CALENDAR_ICAL_URLS: 'http://127.0.0.1:3104/geheim.ics', GEMINI_API_KEY: 'fake-gemini-key', GEMINI_BASE_URL: 'http://127.0.0.1:3103', IMMICH_ENABLED: 'true', IMMICH_URL: 'http://127.0.0.1:3102', IMMICH_API_KEY: 'fake-immich-key' },
     timeout: 30_000,
     },
   ],

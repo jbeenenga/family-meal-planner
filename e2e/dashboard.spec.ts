@@ -208,3 +208,32 @@ test('Planen: Vorschlag, Tauschen mit Grund, Übernehmen, Vorlieben', async ({ p
   await prefs.getByRole('button', { name: /löschen/ }).first().click();
   await expect(prefs).not.toContainText('zu langweilig');
 });
+
+test('Überblick: Essen und Termine je Person, Namen in den Einstellungen', async ({ page }, info) => {
+  await page.goto('/?heute=2027-01-06#/einstellungen');
+  const cs = page.getByTestId('calendar-settings');
+  for (const n of ['Jonas', 'Mia']) {
+    if ((await cs.getByText(n, { exact: true }).count()) === 0) {
+      await cs.getByLabel(/Name hinzufügen/).fill(n);
+      await cs.getByRole('button', { name: 'Hinzufügen' }).click();
+      await expect(cs).toContainText(n);
+    }
+  }
+  await cs.getByRole('button', { name: 'Kalender jetzt abrufen' }).click();
+  await expect(cs.getByRole('status')).toHaveText('Kalender aktualisiert.');
+  await page.goto('/?heute=2027-01-06#/uebersicht');
+  const wo = page.getByTestId('week-overview');
+  await expect(wo.locator('thead')).toContainText('Jonas');
+  const today = wo.locator('tr.wo__today');
+  await expect(today).toContainText('Quesadillas');
+  await expect(today).toContainText('Zahnarzt');
+  await expect(today).toContainText('10:00');
+  await expect(today).toContainText('Ausflug');
+  await expect(today).toContainText('ganztägig');
+  await expect(today).not.toContainText('Jonas:');
+  // Termin ohne Namen: Spalte „Familie“
+  await expect(wo.locator('tbody tr').nth(3)).toContainText('Müllabfuhr');
+  await expect(wo.locator('thead')).toContainText('Familie');
+  await page.evaluate(() => scrollTo(0, 0));
+  await page.screenshot({ path: `test-results/ueberblick-${info.project.name}.png` });
+});

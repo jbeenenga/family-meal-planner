@@ -14,6 +14,7 @@ import type { Db } from '../store/db.js';
 import { SettingsStore } from '../domain/settings.js';
 import type { ImmichClient } from '../immich/client.js';
 import { Planner, PlannerError } from '../planner/planner.js';
+import type { CalendarService } from '../calendar/service.js';
 
 export interface AppOptions {
   config: Config;
@@ -23,6 +24,8 @@ export interface AppOptions {
   tandoor?: { sync: TandoorSync; baseUrl: string; write: boolean; port?: TandoorPort };
   /** Einstellungen (Diashow); ohne Angabe nur im Speicher */
   settings?: SettingsStore;
+  /** Kalenderanzeige (Google-Kalender per iCal); fehlt sie, ist sie aus */
+  calendar?: CalendarService;
   /** Planung per Sprachmodell; fehlt sie, ist sie aus */
   planner?: Planner;
   /** Immich für die Diashow; fehlt er, ist sie nicht verfügbar */
@@ -212,6 +215,22 @@ export function buildApp(opts: AppOptions): FastifyInstance {
   app.delete<{ Params: { id: string } }>('/api/preferences/:id', async (req) => {
     settings.removePreference(Number(req.params.id));
     return { preferences: settings.preferences() };
+  });
+
+  app.get<{ Params: { weekStart: string } }>('/api/calendar/:weekStart', async (req, reply) => {
+    if (!parseDate(req.params.weekStart) || weekStartOf(req.params.weekStart) !== req.params.weekStart) return reply.code(400).send({ error: 'bad_date', message: 'weekStart muss ein Montag sein (YYYY-MM-DD).' });
+    if (!opts.calendar) return { enabled: false, fetchedAt: null, errors: [], people: [], events: [] };
+    return opts.calendar.forWeek(req.params.weekStart);
+  });
+  app.get('/api/calendar-people', async () => ({ enabled: !!opts.calendar, people: opts.calendar?.people() ?? [] }));
+  app.put<{ Body: { people?: unknown } }>('/api/calendar-people', async (req, reply) => {
+    if (!opts.calendar) return reply.code(404).send({ error: 'disabled', message: 'Der Kalender ist nicht eingerichtet (CALENDAR_ICAL_URLS fehlt).' });
+    return { enabled: true, people: opts.calendar.setPeople(req.body?.people) };
+  });
+  app.post('/api/calendar/refresh', async (_req, reply) => {
+    if (!opts.calendar) return reply.code(404).send({ error: 'disabled', message: 'Der Kalender ist nicht eingerichtet (CALENDAR_ICAL_URLS fehlt).' });
+    await opts.calendar.refresh(true);
+    return { ok: true };
   });
 
   app.get('/api/slideshow', async () => ({ available: !!opts.immich, settings: settings.slideshow() }));

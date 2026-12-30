@@ -2,6 +2,7 @@ import { useEffect, useState, useCallback } from 'preact/hooks';
 import { loadWeek, type ApiPlan, type LoadResult } from './api';
 import { CookView } from './cook';
 import { PlannerView, SwapView } from './planner';
+import { WeekOverview } from './week';
 import { SettingsView, Slideshow } from './slideshow';
 import { Home, ImportView, RecipeView, ShoppingView, EmptyWeek, ErrorView, OverviewView } from './views';
 import { addDays, useToday } from './util';
@@ -38,7 +39,7 @@ export function App() {
   const [result, setResult] = useState<LoadResult | null>(null);
   const parts = hash.replace(/^#\/?/, '').split('/');
   const route = parts[0] || 'heute';
-  const explicitWeek = route === 'woche' ? parts[1] : undefined;
+  const explicitWeek = route === 'woche' || route === 'uebersicht' ? parts[1] : undefined;
   const weekStart = explicitWeek ?? weekStartOf(today);
 
   const reload = useCallback(() => {
@@ -63,6 +64,7 @@ export function App() {
 
   let body;
   if (route === 'import') body = <ImportView onSaved={reload} />;
+  else if (route === 'uebersicht') body = <WeekOverview weekStart={weekStart} today={today} plan={result?.kind === 'plan' ? result.data : null} />;
   else if (route === 'auswertung') body = <OverviewView />;
   else if (route === 'einstellungen') body = <SettingsView />;
   else if (route === 'planen') body = <PlannerView today={today} />;
@@ -84,6 +86,7 @@ export function App() {
           </a>
           <nav class="nav" aria-label="Hauptnavigation">
             <a href="#/" aria-current={route === 'heute' || route === 'woche' ? 'page' : undefined}>Woche</a>
+            <a href="#/uebersicht" aria-current={route === 'uebersicht' ? 'page' : undefined}>Überblick</a>
             <a href="#/planen" aria-current={route === 'planen' ? 'page' : undefined}>Planen</a>
             <a href="#/einkauf" aria-current={route === 'einkauf' ? 'page' : undefined}>Einkauf</a>
             <a href="#/auswertung" aria-current={route === 'auswertung' ? 'page' : undefined}>Auswertung</a>

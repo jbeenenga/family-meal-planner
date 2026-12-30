@@ -23,6 +23,7 @@ flowchart LR
         HA["Home Assistant"]
         IMMICH["Immich<br/>Fotos"]
     end
+    GCAL["Google Kalender<br/>(iCal-Adresse)"]
 
     BRING["Bring!<br/>Einkaufsliste"]
     GEMINI["Google Gemini<br/>(Cloud)"]
@@ -36,6 +37,7 @@ flowchart LR
     API -->|Rezepte, Essensplan,<br/>Kochprotokoll| TANDOOR
     API -->|Einkaufsartikel| HA --> BRING
     API -->|Favoriten, Vorschaubilder| IMMICH
+    API -->|Termine abrufen, alle 15 Min.| GCAL
     CLAUDE -->|Plan einspielen, lesen| MCP --> API
 ```
 
@@ -48,6 +50,7 @@ flowchart LR
 | **Planer + Google Gemini** | Fragt, wer wann isst, und schlägt Gerichte vor (bekannte gut bewertete und neue). Einzelne Gerichte lassen sich mit Begründung tauschen; Begründungen können als feste Vorlieben gemerkt werden. Gemini bekommt nur Essensdaten, keine Zugangsdaten. |
 | **Tandoor** | Quelle für Rezepte: Die App legt Rezepte an (Schlagwort `Wochenplan`), trägt den Essensplan ein und schreibt Bewertungen als Kochprotokoll. |
 | **Home Assistant → Bring!** | Die Einkaufsliste geht nach Vorschau und Auswahl über die Home-Assistant-Aktion `todo.add_item` an Bring!. Nie automatisch, nie doppelt. |
+| **Google Kalender** | Termine der Familie: „Jonas: Zahnarzt“ erscheint in der Überblick-Seite in der Spalte von Jonas, neben dem Essen des Tages. Abruf über die geheime iCal-Adresse, alle 15 Minuten. |
 | **Immich** | Liefert Favoriten für die Diashow, die nach einigen Minuten ohne Bedienung startet (zeitgesteuert einstellbar). Der API-Key bleibt im Server. |
 | **MCP-Server `/mcp` + Claude (optional)** | Alternativer Planungsweg: Claude (mit dem Skill `familien-wochenplan`) liest bekannte Rezepte samt Bewertung und spielt Pläne ein. Aus, solange `MCP_TOKEN` leer ist. |
 
@@ -71,6 +74,7 @@ Jede Anbindung (Tandoor, Home Assistant, Immich, Gemini, MCP) ist einzeln über 
 | 5 | Bewertungen, „nicht gekocht“, Verschieben, Auswertung; Bewertungen als Tandoor-Kochprotokoll | fertig |
 | 6 | Foto-Diashow aus Immich | fertig |
 | 7 | Planung im Dashboard per Gemini ([Einrichtung](docs/gemini-einrichten.md)) | fertig, braucht `GEMINI_API_KEY` |
+| 8 | Wochenüberblick mit Essen und Terminen je Person aus Google Kalender | fertig, braucht `CALENDAR_ICAL_URLS` |
 
 ## Einrichtung mit Docker Compose
 
@@ -105,6 +109,7 @@ curl http://localhost:3000/health   # {"status":"ok"}
 | `HA_WRITE` | Probelauf-Schalter: `false` = nichts wird an Bring! gesendet |
 | `MCP_TOKEN` | Statischer Bearer-Token für `/mcp` (mind. 32 Zeichen). Leer = MCP aus |
 | `GEMINI_API_KEY`, `GEMINI_MODEL` | Planung im Dashboard (Standardmodell `gemini-flash-latest`). Leer = Planung aus, siehe [docs/gemini-einrichten.md](docs/gemini-einrichten.md) |
+| `CALENDAR_ICAL_URLS`, `CALENDAR_REFRESH_MINUTES` | Geheime iCal-Adresse(n) des Google-Kalenders (mehrere durch Komma), Abrufintervall in Minuten (Standard 15). Leer = Kalender aus. Die Adresse ist ein Geheimnis |
 | `IMMICH_ENABLED`, `IMMICH_URL`, `IMMICH_API_KEY` | Diashow aus Immich (Favoriten); Key nur mit Leserechten |
 
 Die `.env` gehört nie ins Repository.
@@ -282,3 +287,16 @@ Ein Import ist idempotent: Dieselbe Woche ersetzt die vorhandene, die alte Fassu
 Nach einer einstellbaren Wartezeit ohne Bedienung (Standard 2 Minuten) zeigt das Dashboard die **Favoriten** aus Immich. Ein Tipp beendet die Show. Wochentage und Uhrzeitfenster (Europe/Berlin) sowie Wartezeit und Sekunden je Bild stellst du unter „Einstellungen“ ein. Im Kochmodus und bei laufenden Timern startet sie nicht.
 
 In der `.env`: `IMMICH_ENABLED=true`, `IMMICH_URL=https://immich.example.com` und `IMMICH_API_KEY=…`. Der Key braucht nur Leserechte (`asset.read`, `asset.view`). Er bleibt im Server; die Bilder (Vorschaugröße) laufen über `/api/slideshow/asset/:id`.
+
+## Wochenüberblick mit Terminen (Phase 8)
+
+Die Seite „Überblick“ zeigt für jeden Tag das Essen und die Termine jeder Person, damit die Kinder schnell sehen, was ansteht.
+
+**Einrichten**
+1. In Google Kalender (am Computer): Einstellungen → den Kalender wählen → „Kalender integrieren“ → **„Geheime Adresse im iCal-Format“** kopieren. Wer die Adresse kennt, kann den Kalender lesen, also nur in die `.env` eintragen: `CALENDAR_ICAL_URLS=…`. Mehrere Kalender durch Komma trennen.
+2. Neu starten (`docker compose up -d`).
+3. Unter „Einstellungen“ → „Kalender: Personen“ die Namen anlegen (mit Wunschfarbe).
+
+**Termine benennen:** `Name: Titel`, z. B. `Jonas: Zahnarzt`. Es erscheint in der Spalte von Jonas als „Zahnarzt“, die Uhrzeit kommt aus dem Termin und steht klein darüber (ganztägige Termine als „ganztägig“). Mehrere Personen: `Mia, Anna: Schwimmen` oder `Mia und Anna: Schwimmen`. Termine ohne bekannten Namen stehen in der Spalte „Familie“. Wiederkehrende, mehrtägige und verschobene Termine werden unterstützt, abgesagte nicht angezeigt.
+
+Der Abruf läuft alle 15 Minuten; fällt der Kalender aus, bleibt der letzte Stand sichtbar und ein Hinweis erscheint. Bei Bedarf unter „Einstellungen“ → „Kalender jetzt abrufen“.

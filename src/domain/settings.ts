@@ -44,6 +44,20 @@ export class SettingsStore {
     else this.db.prepare('DELETE FROM preferences WHERE id=?').run(id);
   }
 
+  getJson<T>(key: string): T | null {
+    const raw = this.read(key);
+    if (!raw) return null;
+    try {
+      return JSON.parse(raw) as T;
+    } catch {
+      return null;
+    }
+  }
+
+  setJson(key: string, value: unknown): void {
+    this.write(key, JSON.stringify(value));
+  }
+
   slideshow(): SlideshowSettings {
     const raw = this.read('slideshow');
     if (!raw) return DEFAULT_SLIDESHOW;

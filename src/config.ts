@@ -21,6 +21,9 @@ export interface Config {
   geminiApiKey: string;
   geminiModel: string;
   geminiBaseUrl: string;
+  /** Geheime iCal-Adressen, durch Komma getrennt; leer = Kalender aus */
+  calendarUrls: string[];
+  calendarRefreshMinutes: number;
   immichEnabled: boolean;
   immichUrl: string;
   immichApiKey: string;
@@ -48,6 +51,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     geminiApiKey: env.GEMINI_API_KEY ?? '',
     geminiModel: env.GEMINI_MODEL ?? 'gemini-flash-latest',
     geminiBaseUrl: env.GEMINI_BASE_URL ?? '',
+    calendarUrls: (env.CALENDAR_ICAL_URLS ?? '').split(',').map((s) => s.trim()).filter(Boolean),
+    calendarRefreshMinutes: Math.max(5, Number(env.CALENDAR_REFRESH_MINUTES ?? 15) || 15),
     immichEnabled: bool(env.IMMICH_ENABLED),
     immichUrl: env.IMMICH_URL ?? '',
     immichApiKey: env.IMMICH_API_KEY ?? '',

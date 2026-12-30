@@ -14,6 +14,7 @@ import { ImmichClient } from '../immich/client.js';
 import { SettingsStore } from '../domain/settings.js';
 import { GeminiClient } from '../llm/gemini.js';
 import { Planner } from '../planner/planner.js';
+import { CalendarService } from '../calendar/service.js';
 
 const config = loadConfig();
 const db = openDb(config.databasePath);
@@ -73,7 +74,16 @@ const planner = config.geminiApiKey
   ? new Planner(new GeminiClient({ apiKey: config.geminiApiKey, model: config.geminiModel, baseUrl: config.geminiBaseUrl || undefined }), service, settings)
   : undefined;
 
-const app = buildApp({ config, service, webRoot, tandoor, shopping, mcp, immich, planner, settings, logger: true });
+const calendar = config.calendarUrls.length ? new CalendarService(settings, { urls: config.calendarUrls }) : undefined;
+
+const app = buildApp({ config, service, webRoot, tandoor, shopping, mcp, immich, planner, calendar, settings, logger: true });
+
+// Kalender regelmäßig abrufen (Standard alle 15 Minuten); bei Fehlern bleibt der letzte Stand sichtbar
+if (calendar) {
+  const poll = () => void calendar.refresh().catch(() => undefined);
+  setInterval(poll, config.calendarRefreshMinutes * 60 * 1000).unref();
+  setTimeout(poll, 3000).unref();
+}
 
 // Offene Übertragungen regelmäßig wiederholen (Tandoor war evtl. nicht erreichbar)
 if (tandoor) {

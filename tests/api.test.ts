@@ -231,3 +231,21 @@ describe('API: Planer', () => {
     expect((await a.inject({ method: 'DELETE', url: `/api/preferences/${p.preference.id}` })).json().preferences).toEqual([]);
   });
 });
+
+describe('API: Kalender', () => {
+  it('ohne Konfiguration aus; mit Dienst: Personen und Wochenansicht', async () => {
+    expect((await app.inject('/api/calendar/2027-01-04')).json()).toMatchObject({ enabled: false, events: [] });
+    expect((await app.inject({ method: 'PUT', url: '/api/calendar-people', payload: { people: [] } })).statusCode).toBe(404);
+    const { CalendarService } = await import('../src/calendar/service.js');
+    const { SettingsStore } = await import('../src/domain/settings.js');
+    const ics = readFileSync(new URL('./fixtures/kalender.ics', import.meta.url), 'utf8');
+    const settings = new SettingsStore();
+    const calendar = new CalendarService(settings, { urls: ['https://x.example/a.ics'], fetch: (async () => new Response(ics)) as unknown as typeof fetch }, () => new Date('2027-01-04T08:00:00Z'));
+    const a = buildApp({ config: loadConfig({ IMPORT_TOKEN: 'geheim-geheim' }), service: new PlanService(openDb(':memory:')), settings, calendar });
+    expect((await a.inject({ method: 'PUT', url: '/api/calendar-people', payload: { people: [{ name: 'Jonas' }, { name: '  ' }] } })).json().people).toHaveLength(1);
+    expect((await a.inject({ method: 'POST', url: '/api/calendar/refresh', payload: {} })).json().ok).toBe(true);
+    const w = (await a.inject('/api/calendar/2027-01-04')).json();
+    expect(w.events.find((e: { title: string }) => e.title === 'Zahnarzt')).toMatchObject({ persons: ['Jonas'], start: '10:00' });
+    expect((await a.inject('/api/calendar/2027-01-05')).statusCode).toBe(400);
+  });
+});
