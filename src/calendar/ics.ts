@@ -30,6 +30,9 @@ function addDay(date: string, n: number): string {
 
 function parts(t: ICAL.Time): { date: string; time: string | null } {
   if (t.isDate) return { date: dateOf(t), time: null };
+  // Ohne bekannte Zeitzone („floating“, z. B. TZID ohne VTIMEZONE) gilt die Uhrzeit als Berliner Ortszeit,
+  // unabhängig von der Zeitzone des Prozesses (CI und Container laufen oft in UTC)
+  if (t.zone?.tzid === 'floating') return { date: dateOf(t), time: `${pad(t.hour)}:${pad(t.minute)}` };
   const b = berlin(t.toJSDate());
   return { date: b.date, time: b.time };
 }

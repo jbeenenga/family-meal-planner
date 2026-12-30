@@ -1,0 +1,33 @@
+# Betrieb mit dem fertigen Image aus der GitHub Container Registry (ohne lokalen Build):
+#   docker compose -f docker-compose.ghcr.yml pull
+#   docker compose -f docker-compose.ghcr.yml up -d
+# Andere Version: WOCHENPLANER_IMAGE=ghcr.io/jbeenenga/family-meal-planner:sha-abc1234
+services:
+  wochenplaner:
+    image: ${WOCHENPLANER_IMAGE:-ghcr.io/jbeenenga/family-meal-planner:latest}
+    pull_policy: always
+    container_name: wochenplaner
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    ports:
+      # Nicht ins Internet stellen. BIND_ADDRESS=127.0.0.1 setzen, wenn nginx auf demselben Host läuft
+      - "${BIND_ADDRESS:-0.0.0.0}:3000:3000"
+    env_file:
+      - .env
+    environment:
+      DATABASE_PATH: /data/wochenplaner.db
+      PORT: "3000"
+    volumes:
+      - wochenplaner-data:/data
+    mem_limit: 256m
+
+volumes:
+  wochenplaner-data:

@@ -162,3 +162,12 @@ describe('Icons für Termine', () => {
     expect(svc.forWeek('2027-01-04').events[0]!.icon).toBe('☕');
   });
 });
+
+describe('Zeitzonen', () => {
+  it('Uhrzeit ohne VTIMEZONE bleibt Berliner Ortszeit, egal in welcher Prozess-Zeitzone', () => {
+    const text = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'BEGIN:VEVENT', 'UID:z1', 'DTSTART;TZID=Europe/Berlin:20270106T100000', 'DTEND;TZID=Europe/Berlin:20270106T110000', 'SUMMARY:Zahnarzt', 'END:VEVENT', 'BEGIN:VEVENT', 'UID:z2', 'DTSTART:20270106T090000Z', 'DTEND:20270106T100000Z', 'SUMMARY:UTC-Termin', 'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
+    const r = expandIcs(text, '2027-01-06', '2027-01-06');
+    expect(r.find((e) => e.title === 'Zahnarzt')!.start).toBe('10:00');
+    expect(r.find((e) => e.title === 'UTC-Termin')!.start).toBe('10:00');
+  });
+});
