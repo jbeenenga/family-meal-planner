@@ -1,5 +1,6 @@
 import { render } from 'preact';
 import { App } from './app';
+import { installAuthWatcher } from './login';
 import './styles.css';
 
 // Einmalige Übernahme der Browser-Daten (Häkchen, Darstellung, Token) aus der Zeit vor der Umbenennung
@@ -15,6 +16,7 @@ try {
   /* Speicher nicht verfügbar */
 }
 
+installAuthWatcher();
 render(<App />, document.getElementById('app')!);
 
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {

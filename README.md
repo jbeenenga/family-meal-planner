@@ -110,6 +110,7 @@ curl http://localhost:3000/health   # {"status":"ok"}
 | `MCP_TOKEN` | Statischer Bearer-Token für `/mcp` (mind. 32 Zeichen). Leer = MCP aus |
 | `GEMINI_API_KEY`, `GEMINI_MODEL`, `GEMINI_ICON_MODEL`, `GEMINI_RPM`, `GEMINI_THINKING` | Planung im Dashboard (Standard `gemini-3.5-flash`), Termin-Icons mit dem kleineren `gemini-3.5-flash-lite`. `GEMINI_RPM` (Standard 5) begrenzt die Anfragen pro Minute und Modell, die App wartet dann selbst. Leer = Planung aus, siehe [docs/gemini-einrichten.md](docs/gemini-einrichten.md) |
 | `CALENDAR_ICAL_URLS`, `CALENDAR_REFRESH_MINUTES` | Geheime iCal-Adresse(n) des Google-Kalenders (mehrere durch Komma), Abrufintervall in Minuten (Standard 15). Leer = Kalender aus. Die Adresse ist ein Geheimnis |
+| `DASHBOARD_PASSWORD`, `SESSION_DAYS` | Passwortschutz für das Dashboard (mindestens 8 Zeichen, sonst startet die App nicht). Leer = keine Anmeldung. Die Anmeldung gilt `SESSION_DAYS` Tage (Standard 180) und verlängert sich bei jeder Nutzung, das iPad fragt also nur einmal. Ein neues Passwort beendet alle Sitzungen |
 | `CALENDAR_ICONS` | `true` (Standard): Gemini wählt je Terminname einmalig ein Emoji (gesendet wird nur der Titel ohne den Teil vor dem Doppelpunkt, das Ergebnis wird gespeichert; kein passendes Emoji ergibt 📌 und wird nicht erneut gefragt). `false` = aus. Braucht `GEMINI_API_KEY` |
 | `IMMICH_ENABLED`, `IMMICH_URL`, `IMMICH_API_KEY` | Diashow aus Immich (Favoriten); Key nur mit Leserechten |
 
@@ -298,7 +299,7 @@ Playwright einmalig: `npx playwright install chromium webkit` (unter Linux zusä
 
 Ein Import ist idempotent: Dieselbe Woche ersetzt die vorhandene, die alte Fassung bleibt als Version erhalten. Plan-Format und Skill-Anbindung: [docs/skill-anbindung.md](docs/skill-anbindung.md).
 
-> **Sicherheitshinweis:** `/api` und das Dashboard gehören nicht ins öffentliche Internet. Nur der MCP-Host (`mcp.example.com`) kommt, falls überhaupt, nach außen. Schreibende Dashboard-Endpunkte (Bewertung, Planung inkl. Gemini-Kosten, Bring!-Versand, Kalenderabruf) haben keinen Token und sind für Heimnetz oder VPN gedacht. Port 3000 ist standardmäßig an alle Schnittstellen des Hosts gebunden: Keine Portweiterleitung im Router einrichten. Läuft nginx auf demselben Host, setze `BIND_ADDRESS=127.0.0.1` und `TRUST_PROXY=true` in der `.env`.
+> **Sicherheitshinweis:** Setze `DASHBOARD_PASSWORD` (siehe unten), dann verlangt das ganze Dashboard eine Anmeldung. `/api` und das Dashboard gehören trotzdem nicht ins öffentliche Internet. Nur der MCP-Host (`mcp.example.com`) kommt, falls überhaupt, nach außen. Ohne `DASHBOARD_PASSWORD` haben die schreibenden Dashboard-Endpunkte (Bewertung, Planung inkl. Gemini-Kosten, Bring!-Versand, Kalenderabruf) keinen Schutz und sind nur für Heimnetz oder VPN gedacht. Port 3000 ist standardmäßig an alle Schnittstellen des Hosts gebunden: Keine Portweiterleitung im Router einrichten. Läuft nginx auf demselben Host, setze `BIND_ADDRESS=127.0.0.1` und `TRUST_PROXY=true` in der `.env`.
 
 ## Diashow aus Immich (Phase 6)
 
@@ -326,3 +327,12 @@ Die Navigation liegt in einem Burger-Menü (☰ oben links). Im Überblick ist d
 ## Lizenz und Mitwirken
 
 MIT-Lizenz, siehe [LICENSE](LICENSE). Mitmachen ist erwünscht: [CONTRIBUTING.md](CONTRIBUTING.md). Der ursprüngliche Bauauftrag liegt als historisches Dokument unter [docs/ursprungsauftrag.md](docs/ursprungsauftrag.md).
+
+## Anmeldung
+
+Mit `DASHBOARD_PASSWORD` in der `.env` ist das Dashboard geschützt: Alle `/api/…`-Endpunkte verlangen eine Anmeldung, ohne sie zeigt die App nur die Passwortseite. Ein gemeinsames Passwort für die Familie, kein Benutzerkonto. Die Anmeldung ist ein signiertes Cookie (`HttpOnly`, `SameSite=Lax`, bei HTTPS zusätzlich `Secure`), gleitend für `SESSION_DAYS` Tage. Abmelden über das Menü. Falsche Passwörter werden auf 10 pro Minute und Adresse begrenzt.
+
+- **Nicht betroffen:** `/health`, die Oberfläche selbst (HTML/JS, enthält keine Daten), `/mcp` (eigenes `MCP_TOKEN`) sowie Plan-Import, Tandoor-Abgleich und Bring!-Test mit `IMPORT_TOKEN`. Ein `IMPORT_TOKEN` öffnet keine anderen Endpunkte.
+- **Hinter nginx:** `TRUST_PROXY=true` setzen, damit `Secure` und die Adresse des Clients stimmen. Nur über HTTPS ausliefern, sonst läuft das Passwort unverschlüsselt.
+- **Passwort ändern:** `.env` anpassen, `docker compose up -d --force-recreate`. Alle Geräte müssen sich neu anmelden.
+- **Grenzen:** Es gibt keine Benutzer und keine Rollen, wer das Passwort kennt, darf alles. Für Zugriff aus dem Internet zusätzlich VPN oder nginx-Zugriffsbeschränkung nutzen.

@@ -1,0 +1,91 @@
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import { PlanService } from '../src/domain/planService.js';
+import { buildApp } from '../src/server/app.js';
+import { makeAuth } from '../src/server/auth.js';
+import { openDb } from '../src/store/db.js';
+import { loadConfig } from '../src/config.js';
+
+const example = () => JSON.parse(readFileSync(new URL('../beispielplan.json', import.meta.url), 'utf8'));
+const mk = (env: Record<string, string> = {}) =>
+  buildApp({ config: loadConfig({ IMPORT_TOKEN: 'geheim-geheim', DASHBOARD_PASSWORD: 'sehr-geheim', ...env }), service: new PlanService(openDb(':memory:')), now: () => new Date('2027-01-06T10:00:00Z') });
+const cookieOf = (r: { headers: Record<string, unknown> }) => String(r.headers['set-cookie']).split(';')[0]!;
+
+describe('Anmeldung', () => {
+  it('ohne Passwort in der Konfiguration ist alles offen', async () => {
+    const app = buildApp({ config: loadConfig({}), service: new PlanService(openDb(':memory:')) });
+    expect((await app.inject('/api/plans')).statusCode).toBe(200);
+    expect((await app.inject('/api/session')).json()).toEqual({ required: false, authenticated: true });
+  });
+
+  it('API verlangt die Anmeldung, /health und die Oberfläche nicht', async () => {
+    const app = mk();
+    expect((await app.inject('/health')).statusCode).toBe(200);
+    const r = await app.inject('/api/plans');
+    expect(r.statusCode).toBe(401);
+    expect(r.json().error).toBe('login_required');
+    expect((await app.inject({ method: 'PUT', url: '/api/plans/2027-01-04/meals/2027-01-04/state', payload: { rating: 'ok' } })).statusCode).toBe(401);
+    expect((await app.inject('/api/session')).json()).toEqual({ required: true, authenticated: false });
+  });
+
+  it('falsches Passwort: 401 ohne Cookie; richtiges: Cookie, danach Zugriff', async () => {
+    const app = mk();
+    const bad = await app.inject({ method: 'POST', url: '/api/login', payload: { password: 'falsch' } });
+    expect(bad.statusCode).toBe(401);
+    expect(bad.headers['set-cookie']).toBeUndefined();
+    const ok = await app.inject({ method: 'POST', url: '/api/login', payload: { password: 'sehr-geheim' } });
+    expect(ok.statusCode).toBe(200);
+    const header = String(ok.headers['set-cookie']);
+    expect(header).toMatch(/HttpOnly/);
+    expect(header).toMatch(/SameSite=Lax/);
+    expect(header).toMatch(/Max-Age=15552000/); // 180 Tage
+    const cookie = cookieOf(ok);
+    expect((await app.inject({ url: '/api/plans', headers: { cookie } })).statusCode).toBe(200);
+    expect((await app.inject({ url: '/api/session', headers: { cookie } })).json()).toEqual({ required: true, authenticated: true });
+  });
+
+  it('gefälschtes oder fremd signiertes Cookie wird abgelehnt', async () => {
+    const app = mk();
+    const fremd = makeAuth('anderes-passwort', 180).issue();
+    expect((await app.inject({ url: '/api/plans', headers: { cookie: `wp_session=${fremd}` } })).statusCode).toBe(401);
+    expect((await app.inject({ url: '/api/plans', headers: { cookie: 'wp_session=9999999999999.abc' } })).statusCode).toBe(401);
+  });
+
+  it('Sitzung läuft ab und verlängert sich bei Nutzung', () => {
+    const a = makeAuth('pw-pw-pw-pw', 180);
+    const t0 = 1_800_000_000_000;
+    const v = a.issue(t0);
+    expect(a.verify(v, t0 + 3_600_000)).toEqual({ ok: true, renew: false });
+    expect(a.verify(v, t0 + 2 * 86_400_000)).toEqual({ ok: true, renew: true });
+    expect(a.verify(v, t0 + 181 * 86_400_000).ok).toBe(false);
+  });
+
+  it('Import mit IMPORT_TOKEN geht ohne Cookie, ohne Token nicht', async () => {
+    const app = mk();
+    const bad = await app.inject({ method: 'POST', url: '/api/plans', payload: example() });
+    expect(bad.statusCode).toBe(401);
+    expect(bad.json().error).toBe('unauthorized'); // vom Import-Handler, nicht von der Anmeldung
+    const ok = await app.inject({ method: 'POST', url: '/api/plans', payload: example(), headers: { authorization: 'Bearer geheim-geheim' } });
+    expect(ok.statusCode).toBe(201);
+  });
+
+  it('Ein gültiges Token öffnet keine anderen Endpunkte', async () => {
+    const app = mk();
+    expect((await app.inject({ url: '/api/plans', headers: { authorization: 'Bearer geheim-geheim' } })).statusCode).toBe(401);
+  });
+
+  it('Abmelden löscht das Cookie, Fehlversuche werden begrenzt', async () => {
+    const app = mk();
+    const out = await app.inject({ method: 'POST', url: '/api/logout' });
+    expect(String(out.headers['set-cookie'])).toMatch(/Max-Age=0/);
+    let last = 0;
+    for (let i = 0; i < 12; i++) last = (await app.inject({ method: 'POST', url: '/api/login', payload: { password: `x${i}` } })).statusCode;
+    expect(last).toBe(429);
+  });
+
+  it('SESSION_DAYS ist einstellbar', async () => {
+    const app = mk({ SESSION_DAYS: '30' });
+    const r = await app.inject({ method: 'POST', url: '/api/login', payload: { password: 'sehr-geheim' } });
+    expect(String(r.headers['set-cookie'])).toMatch(/Max-Age=2592000/);
+  });
+});
