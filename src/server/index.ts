@@ -27,6 +27,12 @@ if (service.listWeeks().length === 0 && process.env.SEED_EXAMPLE === 'true' && e
   if (r.ok) service.import(r.plan);
 }
 
+// Mit gesetztem Passwort nie ungeschützt starten, auch wenn es zu kurz ist
+if (config.dashboardPassword && config.dashboardPassword.length < 8) {
+  console.error('DASHBOARD_PASSWORD ist zu kurz (mindestens 8 Zeichen). Start abgebrochen.');
+  process.exit(1);
+}
+
 let tandoor: { sync: TandoorSync; baseUrl: string; write: boolean; port?: TandoorPort } | undefined;
 if (config.tandoorEnabled) {
   if (!config.tandoorUrl || !config.tandoorToken) {

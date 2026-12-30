@@ -4,6 +4,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { z } from 'zod';
 import type { Db } from '../store/db.js';
+import { limiter } from '../server/limiter.js';
 import { todayInBerlin, weekStartOf } from '../domain/dates.js';
 import { RATINGS, type PlanService } from '../domain/planService.js';
 import { isRecipeRef } from '../domain/types.js';
@@ -138,23 +139,6 @@ function bearerOk(req: FastifyRequest, expected: string): boolean {
   const a = Buffer.from(m[1]!);
   const b = Buffer.from(expected);
   return a.length === b.length && timingSafeEqual(a, b);
-}
-
-/** Einfaches Fenster: höchstens `max` Ereignisse je Schlüssel pro Minute. */
-function limiter(max: number) {
-  const hits = new Map<string, number[]>();
-  return (key: string): boolean => {
-    const t = Date.now();
-    if (hits.size > 500) for (const [k, v] of hits) if (v.every((x) => t - x >= 60_000)) hits.delete(k);
-    const arr = (hits.get(key) ?? []).filter((x) => t - x < 60_000);
-    if (arr.length >= max) {
-      hits.set(key, arr);
-      return false;
-    }
-    arr.push(t);
-    hits.set(key, arr);
-    return true;
-  };
 }
 
 export function registerMcp(app: FastifyInstance, d: McpDeps): void {

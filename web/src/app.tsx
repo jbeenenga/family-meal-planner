@@ -1,3 +1,4 @@
+import { LOGIN_EVENT, LoginView, fetchSession, logout } from './login';
 import { useEffect, useState, useCallback } from 'preact/hooks';
 import { loadWeek, type ApiPlan, type LoadResult } from './api';
 import { CookView } from './cook';
@@ -43,6 +44,7 @@ const MENU = [
 ];
 
 export function App() {
+  const [auth, setAuth] = useState<{ required: boolean; login: boolean }>({ required: false, login: false });
   const hash = useHash();
   const today = useToday();
   const [theme, cycleTheme] = useTheme();
@@ -56,6 +58,13 @@ export function App() {
   const reload = useCallback(() => {
     void loadWeek(weekStart).then(setResult);
   }, [weekStart]);
+  // Anmeldung: beim Start prüfen und bei jeder 401-Antwort der API die Anmeldeseite zeigen
+  useEffect(() => {
+    void fetchSession().then((s) => s && setAuth({ required: s.required, login: s.required && !s.authenticated }));
+    const f = () => setAuth((a) => ({ ...a, required: true, login: true }));
+    window.addEventListener(LOGIN_EVENT, f);
+    return () => window.removeEventListener(LOGIN_EVENT, f);
+  }, []);
   useEffect(() => {
     setResult(null);
     reload();
@@ -97,6 +106,10 @@ export function App() {
   else if (route === 'einkauf') body = <ShoppingView data={result.data} />;
   else body = <Home data={result.data} today={today} prevWeek={addDays(weekStart, -7)} nextWeek={addDays(weekStart, 7)} isCurrent={!explicitWeek} />;
 
+  if (auth.login) {
+    return <LoginView onDone={() => { setAuth({ required: true, login: false }); setResult(null); reload(); }} />;
+  }
+
   return (
     <div class={`shell${cooking ? ' shell--cook' : ''}`}>
       {!cooking && (
@@ -116,6 +129,11 @@ export function App() {
                   <span aria-hidden="true">{m.icon}</span> {m.label}
                 </a>
               ))}
+              {auth.required && (
+                <button class="menu__logout" onClick={() => void logout().then(() => setAuth({ required: true, login: true }))}>
+                  <span aria-hidden="true">🔒</span> Abmelden
+                </button>
+              )}
             </nav>
           )}
           <div class="topbar__end">

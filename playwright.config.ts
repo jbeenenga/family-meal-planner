@@ -1,6 +1,7 @@
 import { defineConfig, devices } from '@playwright/test';
 
 const PORT = 3100;
+const LOGIN_PORT = 3105;
 
 export default defineConfig({
   testDir: 'e2e',
@@ -12,8 +13,10 @@ export default defineConfig({
   reporter: [['list']],
   use: { baseURL: `http://localhost:${PORT}`, locale: 'de-DE', timezoneId: 'Europe/Berlin' },
   projects: [
-    { name: 'ipad-quer', use: { ...devices['iPad (gen 7) landscape'] } },
-    { name: 'ipad-hoch', use: { ...devices['iPad (gen 7)'] } },
+    { name: 'ipad-quer', testIgnore: /login\.spec/, use: { ...devices['iPad (gen 7) landscape'] } },
+    { name: 'ipad-hoch', testIgnore: /login\.spec/, use: { ...devices['iPad (gen 7)'] } },
+    // eigener Server mit Passwortschutz
+    { name: 'login', testMatch: /login\.spec/, use: { ...devices['iPad (gen 7)'], baseURL: `http://localhost:${LOGIN_PORT}` } },
   ],
   webServer: [
     { command: 'node e2e/fake-ha.mjs', url: 'http://127.0.0.1:3101/api/services/x', reuseExistingServer: false, ignoreHTTPSErrors: true, timeout: 15_000, gracefulShutdown: { signal: 'SIGTERM', timeout: 1000 } },
@@ -26,6 +29,13 @@ export default defineConfig({
     reuseExistingServer: false,
     env: { PORT: String(PORT), DATABASE_PATH: ':memory:', IMPORT_TOKEN: 'e2e-token', SEED_EXAMPLE: 'true', HA_ENABLED: 'true', HA_URL: 'http://127.0.0.1:3101', HA_TOKEN: 'fake-ha-token', HA_WRITE: 'true', CALENDAR_ICAL_URLS: 'http://127.0.0.1:3104/geheim.ics', GEMINI_API_KEY: 'fake-gemini-key', GEMINI_BASE_URL: 'http://127.0.0.1:3103', IMMICH_ENABLED: 'true', IMMICH_URL: 'http://127.0.0.1:3102', IMMICH_API_KEY: 'fake-immich-key' },
     timeout: 30_000,
+    },
+    {
+      command: 'node --import tsx src/server/index.ts',
+      url: `http://localhost:${LOGIN_PORT}/health`,
+      reuseExistingServer: false,
+      env: { PORT: String(LOGIN_PORT), DATABASE_PATH: ':memory:', IMPORT_TOKEN: 'e2e-token', SEED_EXAMPLE: 'true', DASHBOARD_PASSWORD: 'e2e-passwort' },
+      timeout: 30_000,
     },
   ],
 });

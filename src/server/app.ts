@@ -15,6 +15,8 @@ import { SettingsStore } from '../domain/settings.js';
 import type { ImmichClient } from '../immich/client.js';
 import { Planner, PlannerError } from '../planner/planner.js';
 import type { CalendarService } from '../calendar/service.js';
+import { cookieHeader, makeAuth, readCookie, SESSION_COOKIE } from './auth.js';
+import { limiter } from './limiter.js';
 
 export interface AppOptions {
   config: Config;
@@ -58,6 +60,43 @@ export function buildApp(opts: AppOptions): FastifyInstance {
   });
 
   app.get('/health', async () => ({ status: 'ok' }));
+
+  // Anmeldung: nur aktiv, wenn DASHBOARD_PASSWORD gesetzt ist
+  const auth = config.dashboardPassword ? makeAuth(config.dashboardPassword, config.sessionDays) : null;
+  const loginTries = limiter(10);
+  /** Routen mit eigenem Token (IMPORT_TOKEN) brauchen kein Cookie; ihre Handler prüfen das Token selbst */
+  const OWN_TOKEN = [
+    ['POST', /^\/api\/plans$/],
+    ['POST', /^\/api\/tandoor\/sync$/],
+    ['POST', /^\/api\/tandoor\/rebuild\/[^/]+$/],
+    ['POST', /^\/api\/shopping\/test-item$/],
+  ] as const;
+  const secure = (req: FastifyRequest) => req.protocol === 'https';
+  if (auth) {
+    app.addHook('onRequest', async (req, reply) => {
+      const path = req.url.split('?')[0] ?? '';
+      if (!path.startsWith('/api/') || path === '/api/login' || path === '/api/session' || path === '/api/logout') return;
+      if (OWN_TOKEN.some(([m, re]) => m === req.method && re.test(path))) return;
+      const s = auth.verify(readCookie(req.headers.cookie, SESSION_COOKIE));
+      if (!s.ok) return reply.code(401).send({ error: 'login_required', message: 'Bitte anmelden.' });
+      if (s.renew) reply.header('set-cookie', cookieHeader(auth.issue(), auth.maxAge, secure(req)));
+    });
+  }
+  app.get('/api/session', async (req) => ({
+    required: !!auth,
+    authenticated: !auth || auth.verify(readCookie(req.headers.cookie, SESSION_COOKIE)).ok,
+  }));
+  app.post<{ Body: { password?: unknown } }>('/api/login', async (req, reply) => {
+    if (!auth) return { ok: true };
+    if (!loginTries(req.ip)) return reply.code(429).header('Retry-After', '60').send({ error: 'rate_limited', message: 'Zu viele Versuche, bitte eine Minute warten.' });
+    if (!auth.checkPassword(req.body?.password)) return reply.code(401).send({ error: 'bad_password', message: 'Das Passwort stimmt nicht.' });
+    reply.header('set-cookie', cookieHeader(auth.issue(), auth.maxAge, secure(req)));
+    return { ok: true };
+  });
+  app.post('/api/logout', async (req, reply) => {
+    reply.header('set-cookie', cookieHeader('', 0, secure(req)));
+    return { ok: true };
+  });
 
   const tandoorMeta = () => ({ enabled: !!opts.tandoor, baseUrl: opts.tandoor?.baseUrl ?? null, write: opts.tandoor?.write ?? false });
 
