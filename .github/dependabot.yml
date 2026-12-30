@@ -8,7 +8,15 @@ updates:
       time: "06:00"
       timezone: Europe/Berlin
     open-pull-requests-limit: 5
+    ignore:
+      # typescript-eslint unterstützt TypeScript 7 noch nicht (Lint bricht ab).
+      # Diese Regel entfernen, sobald typescript-eslint TS 7 freigibt.
+      - dependency-name: typescript
+        update-types: ["version-update:semver-major"]
     groups:
+      # ESLint und @eslint/js müssen zusammen aktualisiert werden
+      eslint:
+        patterns: ["eslint", "@eslint/js"]
       # Kleine Updates gesammelt in einem Pull Request, große (Major) einzeln
       npm-minor-patch:
         update-types: [minor, patch]
