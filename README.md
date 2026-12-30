@@ -207,7 +207,24 @@ docker compose up -d --build
 docker compose logs -f wochenplaner   # Start prüfen
 ```
 
-Das Volume bleibt erhalten, Daten gehen beim Neubau nicht verloren. Vor größeren Updates ein Backup ziehen (siehe unten). Es gibt kein automatisches Ausrollen; die CI baut nur Images (GitHub Container Registry, `ghcr.io/<owner>/<repo>`). Wer das Image statt `build: .` nutzen will, trägt es in `docker-compose.yml` ein.
+Das Volume bleibt erhalten, Daten gehen beim Neubau nicht verloren. Vor größeren Updates ein Backup ziehen (siehe unten). Es gibt kein automatisches Ausrollen.
+
+### Fertiges Image statt lokalem Bauen
+
+Bei jedem Push auf `main` (und bei Tags `v*`) baut die CI nach grünen Tests ein Image und legt es in der GitHub Container Registry ab: `ghcr.io/jbeenenga/family-meal-planner` mit den Tags `latest`, `sha-<kurz>` und `v…`. Auf dem Server genügt dann die Compose-Datei, die `.env` und ein Update ohne Quellcode:
+
+```sh
+docker compose -f docker-compose.ghcr.yml pull
+docker compose -f docker-compose.ghcr.yml up -d
+```
+
+Sie nutzt dasselbe Volume wie `docker-compose.yml` (gleicher Projektordner), die Daten bleiben also erhalten. Für eine feste Version `WOCHENPLANER_IMAGE=ghcr.io/jbeenenga/family-meal-planner:sha-abc1234` setzen; bei Problemen so auf eine ältere Version zurück.
+
+Das Paket ist nach dem ersten Bauen zunächst **privat**. Entweder unter GitHub → Profil → Packages → `family-meal-planner` → Package settings auf „Public“ stellen (das Image enthält keine Geheimnisse, `.env` ist per `.dockerignore` ausgeschlossen), oder auf dem Server einmalig anmelden: `docker login ghcr.io -u jbeenenga` mit einem Personal Access Token (nur `read:packages`).
+
+### Tests vor dem Merge und Abhängigkeiten
+
+`.github/workflows/ci.yml` führt bei jedem Pull Request Typprüfung, Lint, Unit- und E2E-Tests (iPad-Auflösungen, Chromium und WebKit) und einen Probe-Build des Images aus. Dependabot (`.github/dependabot.yml`) schlägt wöchentlich npm-Updates (Minor/Patch gesammelt, Major einzeln) und monatlich Updates für GitHub Actions und das Docker-Basisimage vor. Jeder Vorschlag ist ein normaler Pull Request und durchläuft dieselben Tests.
 
 ## Sicherung und Wiederherstellung (SQLite)
 
