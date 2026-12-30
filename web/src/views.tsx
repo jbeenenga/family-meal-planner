@@ -109,7 +109,10 @@ export function Home(props: { data: ApiPlan; today: string; prevWeek: string; ne
           <a class="btn btn--icon" href={`#/woche/${props.nextWeek}`} aria-label="Nächste Woche">›</a>
         </div>
         <TandoorStatus data={data} />
-        {!props.isCurrent && <p class="muted"><a href="#/">Zurück zur aktuellen Woche</a></p>}
+        <p class="muted weeklinks">
+          <a href={`#/einkauf/${data.weekStart}`}>🛒 Einkaufsliste dieser Woche</a>
+          {!props.isCurrent && <a href="#/">Zurück zur aktuellen Woche</a>}
+        </p>
         {weekNotes.map((n, i) => (
           <p class="note note--week" key={i} role="note"><strong>Die ganze Woche:</strong> {n.text}</p>
         ))}
@@ -371,13 +374,27 @@ export function RecipeView({ data, date, onChanged }: { data: ApiPlan; date: str
 
 const DEPT_ORDER = ['Obst und Gemüse', 'Kühlregal', 'Fleisch und Fisch', 'Trockenwaren', 'Tiefkühl'];
 
-export function ShoppingView({ data }: { data: ApiPlan }) {
+function ShoppingHead({ data, prevWeek, nextWeek, isCurrent }: { data: ApiPlan; prevWeek: string; nextWeek: string; isCurrent: boolean }) {
+  return (
+    <>
+      <div class="week__head">
+        <a class="btn btn--icon" href={`#/einkauf/${prevWeek}`} aria-label="Vorherige Woche">‹</a>
+        <h1 class="week__title">Einkauf <small>{weekTitle(data.weekStart)}</small></h1>
+        <a class="btn btn--icon" href={`#/einkauf/${nextWeek}`} aria-label="Nächste Woche">›</a>
+      </div>
+      {!isCurrent && <p class="muted weeklinks"><a href="#/einkauf">Zur aktuellen Woche</a></p>}
+    </>
+  );
+}
+
+export function ShoppingView({ data, prevWeek, nextWeek, isCurrent }: { data: ApiPlan; prevWeek: string; nextWeek: string; isCurrent: boolean }) {
   const [tab, setTab] = useState<'buy' | 'pantry'>('buy');
   const [done, toggle] = useCheckSet(`wochenplaner:${data.weekStart}:shop`);
   const items = data.plan.shoppingList ?? [];
   if (items.length === 0) {
     return (
       <div class="empty">
+        <ShoppingHead data={data} prevWeek={prevWeek} nextWeek={nextWeek} isCurrent={isCurrent} />
         <h1>Keine Einkaufsliste</h1>
         <p class="muted">Zu dieser Woche wurde keine Einkaufsliste mitgeschickt.</p>
       </div>
@@ -400,7 +417,7 @@ export function ShoppingView({ data }: { data: ApiPlan }) {
 
   return (
     <section class="shopping">
-      <h1>Einkauf <small>{weekTitle(data.weekStart)}</small></h1>
+      <ShoppingHead data={data} prevWeek={prevWeek} nextWeek={nextWeek} isCurrent={isCurrent} />
       <BringPanel weekStart={data.weekStart} />
       <div class="tabs" role="tablist">
         <button role="tab" aria-selected={tab === 'buy'} class="tab" onClick={() => setTab('buy')}>
