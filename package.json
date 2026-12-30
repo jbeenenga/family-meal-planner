@@ -37,7 +37,7 @@
     "@preact/preset-vite": "^2.10.6",
     "@types/better-sqlite3": "^9.6.0",
     "@types/node": "^22.20.8",
-    "eslint": "^9.39.0",
+    "eslint": "^10.17.0",
     "globals": "^17.15.1",
     "tsx": "^4.23.16",
     "typescript": "~6.0.3",
