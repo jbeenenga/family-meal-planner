@@ -114,7 +114,10 @@ export function Slideshow({ blocked }: { blocked: boolean }) {
   const time = new Intl.DateTimeFormat('de-DE', { timeZone: 'Europe/Berlin', hour: '2-digit', minute: '2-digit' }).format(new Date());
   return (
     <div class="slideshow" role="presentation" data-testid="slideshow">
-      <img key={cur} class="slideshow__img" src={`/api/slideshow/asset/${cur}`} alt="" />
+      <div key={cur} class="slideshow__slide">
+        <img class="slideshow__bg" src={`/api/slideshow/asset/${cur}`} alt="" aria-hidden="true" />
+        <img class="slideshow__img" src={`/api/slideshow/asset/${cur}`} alt="" />
+      </div>
       <img class="slideshow__preload" src={`/api/slideshow/asset/${next}`} alt="" aria-hidden="true" />
       <span class="slideshow__clock">{time}</span>
       <span class="slideshow__hint">Zum Beenden tippen</span>
