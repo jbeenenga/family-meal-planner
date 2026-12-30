@@ -1,6 +1,7 @@
 import type { SettingsStore } from '../domain/settings.js';
 import { addDays } from '../domain/dates.js';
 import { expandIcs, type CalEvent } from './ics.js';
+import type { LlmPort } from '../llm/port.js';
 import { assign, PALETTE, type AssignedEvent, type Person } from './people.js';
 
 interface Source {
@@ -17,6 +18,8 @@ export interface CalendarOptions {
   /** Wie viele Tage zurück/voraus gelesen werden */
   daysBack?: number;
   daysAhead?: number;
+  /** Sprachmodell, das je Terminname einmalig ein Emoji wählt; fehlt es, gibt es keine Icons */
+  iconLlm?: LlmPort;
 }
 
 export interface WeekCalendar {
@@ -29,6 +32,11 @@ export interface WeekCalendar {
 
 const KEY = 'calendar.cache';
 const PEOPLE = 'calendar.people';
+const ICONS = 'calendar.icons';
+
+export const iconKey = (title: string) => title.trim().toLowerCase().replace(/\s+/g, ' ');
+/** Genau ein Emoji, nichts sonst */
+export const isEmoji = (s: unknown): s is string => typeof s === 'string' && s.length <= 14 && /^\p{Extended_Pictographic}(\uFE0F|\u200D\p{Extended_Pictographic}|\p{Emoji_Modifier})*$/u.test(s);
 
 export class CalendarService {
   private readonly doFetch: typeof fetch;
@@ -88,16 +96,64 @@ export class CalendarService {
       }
     }
     this.settings.setJson(KEY, next);
+    this.iconsRun = this.ensureIcons().catch(() => 0);
+  }
+
+  private iconsRun: Promise<unknown> = Promise.resolve();
+  /** Wartet, bis die Icon-Abfrage nach dem letzten Abruf fertig ist (für Tests und den manuellen Abruf). */
+  whenIconsDone(): Promise<unknown> {
+    return this.iconsRun;
+  }
+
+  private iconsBusy = false;
+
+  /** Fragt für neue Terminnamen (ohne Personenpräfix) einmalig Emojis ab. Fehler: beim nächsten Abruf erneut. */
+  async ensureIcons(): Promise<number> {
+    if (!this.o.iconLlm || this.iconsBusy) return 0;
+    this.iconsBusy = true;
+    try {
+      const known = this.settings.getJson<Record<string, string>>(ICONS) ?? {};
+      const people = this.people();
+      const today = this.now().toISOString().slice(0, 10);
+      const todo = new Map<string, string>();
+      for (const s of Object.values(this.cache())) {
+        for (const e of s.events) {
+          if (e.date < today) continue;
+          const t = assign(e, people).title;
+          if (!(iconKey(t) in known) && !todo.has(iconKey(t))) todo.set(iconKey(t), t);
+        }
+      }
+      const titles = [...todo.values()].slice(0, 40);
+      if (titles.length === 0) return 0;
+      const raw = (await this.o.iconLlm.generateJson({
+        system: 'Du wählst zu Terminnamen eines Familienkalenders je genau ein passendes Emoji. Antworte ausschließlich mit JSON.',
+        prompt: `Wähle für jeden Terminnamen genau ein Emoji (z. B. Zahnarzt → 🦷, THW → ⚙️, Schwimmen → 🏊, Geburtstag → 🎂). Passt nichts, nimm 📌.\nAntwortformat: {"icons": {"<Terminname genau wie angegeben>": "<Emoji>"}}\nTerminnamen:\n${titles.map((t) => `- ${t}`).join('\n')}`,
+      })) as { icons?: Record<string, unknown> } | null;
+      let added = 0;
+      for (const t of titles) {
+        const icon = raw?.icons?.[t] ?? Object.entries(raw?.icons ?? {}).find(([k]) => iconKey(k) === iconKey(t))?.[1];
+        if (isEmoji(icon)) {
+          known[iconKey(t)] = icon;
+          added++;
+        }
+      }
+      if (added > 0) this.settings.setJson(ICONS, known);
+      return added;
+    } finally {
+      this.iconsBusy = false;
+    }
   }
 
   forWeek(weekStart: string): WeekCalendar {
     const people = this.people();
     const weekEnd = addDays(weekStart, 6);
+    const icons = this.settings.getJson<Record<string, string>>(ICONS) ?? {};
     const sources = Object.values(this.cache());
     const events = sources
       .flatMap((s) => s.events)
       .filter((e) => e.date >= weekStart && e.date <= weekEnd)
       .map((e) => assign(e, people))
+      .map((e) => ({ ...e, icon: icons[iconKey(e.title)] }))
       .sort((a, b) => a.date.localeCompare(b.date) || Number(!!b.allDay) - Number(!!a.allDay) || (a.start ?? '').localeCompare(b.start ?? ''));
     const fetched = sources.map((s) => s.fetchedAt).filter((x): x is string => !!x).sort();
     return { enabled: true, fetchedAt: fetched.at(-1) ?? null, errors: sources.map((s) => s.error).filter((x): x is string => !!x), people, events };

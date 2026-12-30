@@ -97,3 +97,51 @@ describe('Kalender-Dienst', () => {
     expect(svc.forWeek('2027-01-04').errors).toEqual(['Kalender 1: HTTP 404']);
   });
 });
+
+describe('Icons für Termine', () => {
+  const mk = (llm: { generateJson: (r: { system: string; prompt: string }) => Promise<unknown> }) => {
+    const settings = new SettingsStore();
+    const svc = new CalendarService(
+      settings,
+      { urls: ['https://x.example/a.ics'], fetch: (async () => new Response(ics)) as unknown as typeof fetch, iconLlm: { model: 'fake', ...llm } },
+      () => new Date('2027-01-04T08:00:00Z'),
+    );
+    svc.setPeople([{ name: 'Jonas' }, { name: 'Anna' }, { name: 'Mia' }]);
+    return svc;
+  };
+
+  it('fragt neue Titel einmalig ab (ohne Personennamen), speichert und zeigt sie an', async () => {
+    const prompts: string[] = [];
+    const svc = mk({
+      generateJson: async (r) => {
+        prompts.push(r.prompt);
+        return { icons: { Zahnarzt: '🦷', Chor: '🎤', Schwimmen: '🏊', 'Ausflug Schule': 'kein emoji', 'Familie unterwegs': '🚗' } };
+      },
+    });
+    await svc.refresh(true);
+    await svc.whenIconsDone();
+    expect(svc.forWeek('2027-01-04').events.some((e) => e.icon)).toBe(true);
+    expect(prompts[0]).toContain('- Zahnarzt');
+    expect(prompts[0]).not.toContain('Jonas');
+    const w = svc.forWeek('2027-01-04').events;
+    expect(w.find((e) => e.title === 'Zahnarzt')!.icon).toBe('🦷');
+    expect(w.find((e) => e.title === 'Ausflug Schule')!.icon).toBeUndefined(); // ungültig verworfen
+    // nur noch der verworfene Titel wird erneut gefragt
+    prompts.length = 0;
+    await svc.ensureIcons();
+    expect(prompts[0]).toContain('- Ausflug Schule');
+    expect(prompts[0]).not.toContain('- Zahnarzt');
+  });
+
+  it('Modellfehler stören den Kalender nicht und werden später wiederholt', async () => {
+    let fail = true;
+    const svc = mk({ generateJson: async () => (fail ? Promise.reject(new Error('503')) : { icons: { Zahnarzt: '🦷' } }) });
+    await svc.refresh(true);
+    await svc.whenIconsDone();
+    await expect(svc.ensureIcons()).rejects.toThrow();
+    expect(svc.forWeek('2027-01-04').events.length).toBeGreaterThan(3);
+    fail = false;
+    await svc.ensureIcons();
+    expect(svc.forWeek('2027-01-04').events.find((e) => e.title === 'Zahnarzt')!.icon).toBe('🦷');
+  });
+});

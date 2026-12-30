@@ -32,10 +32,21 @@ function useTheme(): [Theme, () => void] {
   return [theme, next];
 }
 
+const MENU = [
+  { route: 'heute', routes: ['heute', 'woche'], href: '#/', icon: '📅', label: 'Woche' },
+  { route: 'uebersicht', routes: ['uebersicht'], href: '#/uebersicht', icon: '👀', label: 'Überblick' },
+  { route: 'planen', routes: ['planen', 'tauschen'], href: '#/planen', icon: '✨', label: 'Planen' },
+  { route: 'einkauf', routes: ['einkauf'], href: '#/einkauf', icon: '🛒', label: 'Einkauf' },
+  { route: 'auswertung', routes: ['auswertung'], href: '#/auswertung', icon: '📊', label: 'Auswertung' },
+  { route: 'einstellungen', routes: ['einstellungen'], href: '#/einstellungen', icon: '⚙️', label: 'Einstellungen' },
+  { route: 'import', routes: ['import'], href: '#/import', icon: '⬆️', label: 'Import' },
+];
+
 export function App() {
   const hash = useHash();
   const today = useToday();
   const [theme, cycleTheme] = useTheme();
+  const [menuOpen, setMenuOpen] = useState(false);
   const [result, setResult] = useState<LoadResult | null>(null);
   const parts = hash.replace(/^#\/?/, '').split('/');
   const route = parts[0] || 'heute';
@@ -55,6 +66,15 @@ export function App() {
     document.addEventListener('visibilitychange', f);
     return () => document.removeEventListener('visibilitychange', f);
   }, [reload]);
+
+  // Menü schließt nach dem Seitenwechsel und mit Escape
+  useEffect(() => setMenuOpen(false), [hash]);
+  useEffect(() => {
+    const f = (e: KeyboardEvent) => e.key === 'Escape' && setMenuOpen(false);
+    window.addEventListener('keydown', f);
+    return () => window.removeEventListener('keydown', f);
+  }, []);
+  const pageLabel = MENU.find((m) => m.routes.includes(route))?.label ?? (route === 'rezept' ? 'Rezept' : '');
 
   const timers = useTimers();
   const cooking = route === 'kochen';
@@ -81,18 +101,23 @@ export function App() {
     <div class={`shell${cooking ? ' shell--cook' : ''}`}>
       {!cooking && (
         <header class="topbar">
+          <button class="btn burger" aria-expanded={menuOpen} aria-controls="menu" aria-label="Menü" onClick={() => setMenuOpen(!menuOpen)}>
+            <span aria-hidden="true">{menuOpen ? '✕' : '☰'}</span>
+          </button>
           <a class="brand" href="#/">
-            <span class="brand__mark" aria-hidden="true">◐</span> Wochenplaner
+            <span class="brand__mark" aria-hidden="true">◐</span> <span class="brand__name">Wochenplaner</span>
           </a>
-          <nav class="nav" aria-label="Hauptnavigation">
-            <a href="#/" aria-current={route === 'heute' || route === 'woche' ? 'page' : undefined}>Woche</a>
-            <a href="#/uebersicht" aria-current={route === 'uebersicht' ? 'page' : undefined}>Überblick</a>
-            <a href="#/planen" aria-current={route === 'planen' ? 'page' : undefined}>Planen</a>
-            <a href="#/einkauf" aria-current={route === 'einkauf' ? 'page' : undefined}>Einkauf</a>
-            <a href="#/auswertung" aria-current={route === 'auswertung' ? 'page' : undefined}>Auswertung</a>
-            <a href="#/einstellungen" aria-current={route === 'einstellungen' ? 'page' : undefined}>Einstellungen</a>
-            <a href="#/import" aria-current={route === 'import' ? 'page' : undefined}>Import</a>
-          </nav>
+          <span class="topbar__page" aria-live="polite">{pageLabel}</span>
+          {menuOpen && <div class="menu__backdrop" onClick={() => setMenuOpen(false)} />}
+          {menuOpen && (
+            <nav class="menu" id="menu" aria-label="Hauptnavigation">
+              {MENU.map((m) => (
+                <a key={m.route} href={m.href} aria-current={m.routes.includes(route) ? 'page' : undefined}>
+                  <span aria-hidden="true">{m.icon}</span> {m.label}
+                </a>
+              ))}
+            </nav>
+          )}
           <div class="topbar__end">
             {result?.kind === 'plan' && result.offline && <span class="badge badge--warn">Offline · letzter Stand</span>}
             <button class="btn btn--ghost" onClick={cycleTheme} aria-label={`Darstellung: ${themeLabel}. Tippen zum Wechseln`}>

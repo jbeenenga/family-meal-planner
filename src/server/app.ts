@@ -230,6 +230,7 @@ export function buildApp(opts: AppOptions): FastifyInstance {
   app.post('/api/calendar/refresh', async (_req, reply) => {
     if (!opts.calendar) return reply.code(404).send({ error: 'disabled', message: 'Der Kalender ist nicht eingerichtet (CALENDAR_ICAL_URLS fehlt).' });
     await opts.calendar.refresh(true);
+    await opts.calendar.whenIconsDone();
     return { ok: true };
   });
 

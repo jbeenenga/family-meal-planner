@@ -110,6 +110,7 @@ curl http://localhost:3000/health   # {"status":"ok"}
 | `MCP_TOKEN` | Statischer Bearer-Token für `/mcp` (mind. 32 Zeichen). Leer = MCP aus |
 | `GEMINI_API_KEY`, `GEMINI_MODEL` | Planung im Dashboard (Standardmodell `gemini-flash-latest`). Leer = Planung aus, siehe [docs/gemini-einrichten.md](docs/gemini-einrichten.md) |
 | `CALENDAR_ICAL_URLS`, `CALENDAR_REFRESH_MINUTES` | Geheime iCal-Adresse(n) des Google-Kalenders (mehrere durch Komma), Abrufintervall in Minuten (Standard 15). Leer = Kalender aus. Die Adresse ist ein Geheimnis |
+| `CALENDAR_ICONS` | `true` (Standard): Gemini wählt je Terminname einmalig ein Emoji (nur der Titel ohne Personenname wird gesendet, Ergebnis wird gespeichert). `false` = aus. Braucht `GEMINI_API_KEY` |
 | `IMMICH_ENABLED`, `IMMICH_URL`, `IMMICH_API_KEY` | Diashow aus Immich (Favoriten); Key nur mit Leserechten |
 
 Die `.env` gehört nie ins Repository.
@@ -300,3 +301,7 @@ Die Seite „Überblick“ zeigt für jeden Tag das Essen und die Termine jeder 
 **Termine benennen:** `Name: Titel`, z. B. `Jonas: Zahnarzt`. Es erscheint in der Spalte von Jonas als „Zahnarzt“, die Uhrzeit kommt aus dem Termin und steht klein darüber (ganztägige Termine als „ganztägig“). Mehrere Personen: `Mia, Anna: Schwimmen` oder `Mia und Anna: Schwimmen`. Termine ohne bekannten Namen stehen in der Spalte „Familie“. Wiederkehrende, mehrtägige und verschobene Termine werden unterstützt, abgesagte nicht angezeigt.
 
 Der Abruf läuft alle 15 Minuten; fällt der Kalender aus, bleibt der letzte Stand sichtbar und ein Hinweis erscheint. Bei Bedarf unter „Einstellungen“ → „Kalender jetzt abrufen“.
+
+### Bedienung und Überblick
+
+Die Navigation liegt in einem Burger-Menü (☰ oben links). Im Überblick ist die Essensspalte schmal gehalten. Ein Termin mit mehreren Namen („Jonas, Sarah: Elternabend“) erscheint bei jeder genannten Person.

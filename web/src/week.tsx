@@ -16,6 +16,7 @@ interface CalEvent {
   allDay: boolean;
   title: string;
   persons: string[];
+  icon?: string;
 }
 export interface WeekCalendar {
   enabled: boolean;
@@ -50,7 +51,7 @@ function Event({ e, color }: { e: CalEvent; color?: string }) {
   return (
     <li class="evt" style={color ? { borderLeftColor: color } : undefined}>
       {e.start ? <small class="evt__time">{e.start}</small> : e.allDay ? <small class="evt__time">ganztägig</small> : null}
-      <span class="evt__title">{e.title}</span>
+      <span class="evt__title">{e.icon && <span class="evt__icon" aria-hidden="true">{e.icon} </span>}{e.title}</span>
     </li>
   );
 }
@@ -115,7 +116,7 @@ export function WeekOverview({ weekStart, today, plan }: { weekStart: string; to
                     {m ? (
                       <a class="wo__meal" href={`#/rezept/${d}`}>
                         <strong>{r ? r.name : `Tandoor-Rezept ${isRecipeRef(m.recipe) ? m.recipe.tandoorRecipeId : ''}`}</strong>
-                        {r && <DietBadge diet={r.diet} />}
+                        {r && <DietBadge diet={r.diet} compact />}
                       </a>
                     ) : (
                       <span class="muted">–</span>

@@ -228,6 +228,7 @@ test('Überblick: Essen und Termine je Person, Namen in den Einstellungen', asyn
   await expect(today).toContainText('Quesadillas');
   await expect(today).toContainText('Zahnarzt');
   await expect(today).toContainText('10:00');
+  await expect(today).toContainText('🦷');
   await expect(today).toContainText('Ausflug');
   await expect(today).toContainText('ganztägig');
   await expect(today).not.toContainText('Jonas:');
@@ -236,4 +237,21 @@ test('Überblick: Essen und Termine je Person, Namen in den Einstellungen', asyn
   await expect(wo.locator('thead')).toContainText('Familie');
   await page.evaluate(() => scrollTo(0, 0));
   await page.screenshot({ path: `test-results/ueberblick-${info.project.name}.png` });
+});
+
+test('Burger-Menü: öffnet, navigiert, schließt', async ({ page }) => {
+  await page.goto('/?heute=2027-01-06');
+  const burger = page.getByRole('button', { name: 'Menü' });
+  await expect(page.getByRole('navigation', { name: 'Hauptnavigation' })).toHaveCount(0);
+  await burger.click();
+  const nav = page.getByRole('navigation', { name: 'Hauptnavigation' });
+  await expect(nav.getByRole('link')).toHaveCount(7);
+  await expect(nav.getByRole('link', { name: /Woche/ })).toHaveAttribute('aria-current', 'page');
+  await nav.getByRole('link', { name: /Überblick/ }).click();
+  await expect(page.getByTestId('week-overview')).toBeVisible();
+  await expect(nav).toHaveCount(0);
+  await expect(page.locator('.topbar__page')).toHaveText('Überblick');
+  await burger.click();
+  await page.keyboard.press('Escape');
+  await expect(nav).toHaveCount(0);
 });

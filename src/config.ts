@@ -24,6 +24,8 @@ export interface Config {
   /** Geheime iCal-Adressen, durch Komma getrennt; leer = Kalender aus */
   calendarUrls: string[];
   calendarRefreshMinutes: number;
+  /** Gemini wählt je Terminnamen einmalig ein Emoji (benötigt GEMINI_API_KEY) */
+  calendarIcons: boolean;
   immichEnabled: boolean;
   immichUrl: string;
   immichApiKey: string;
@@ -53,6 +55,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     geminiBaseUrl: env.GEMINI_BASE_URL ?? '',
     calendarUrls: (env.CALENDAR_ICAL_URLS ?? '').split(',').map((s) => s.trim()).filter(Boolean),
     calendarRefreshMinutes: Math.max(5, Number(env.CALENDAR_REFRESH_MINUTES ?? 15) || 15),
+    calendarIcons: bool(env.CALENDAR_ICONS, true),
     immichEnabled: bool(env.IMMICH_ENABLED),
     immichUrl: env.IMMICH_URL ?? '',
     immichApiKey: env.IMMICH_API_KEY ?? '',

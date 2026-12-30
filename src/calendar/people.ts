@@ -13,6 +13,8 @@ export interface AssignedEvent {
   title: string;
   /** Namen der zugeordneten Personen; leer = Familie/Sonstige */
   persons: string[];
+  /** Passendes Emoji, falls schon ermittelt */
+  icon?: string;
 }
 
 export const PALETTE = ['#c2410c', '#2563eb', '#15803d', '#9333ea', '#be185d', '#0e7490', '#a16207', '#4d7c0f'];

@@ -22,6 +22,12 @@ createServer((req, res) => {
     if (req.headers['x-goog-api-key'] !== 'fake-gemini-key') return void res.writeHead(403).end('{}');
     if (!/^\/v1beta\/models\/[^/]+:generateContent$/.test(req.url)) return void res.writeHead(404).end('{}');
     const prompt = JSON.parse(body).contents[0].parts[0].text;
+    if (prompt.includes('Terminnamen:')) {
+      const titles = [...prompt.split('Terminnamen:')[1].matchAll(/^- (.+)$/gm)].map((m) => m[1]);
+      const icons = Object.fromEntries(titles.map((t) => [t, t === 'Zahnarzt' ? '🦷' : '📌']));
+      res.setHeader('content-type', 'application/json');
+      return void res.end(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify({ icons }) }] }, finishReason: 'STOP' }] }));
+    }
     const swap = /Ersetze das Mittagessen am (\d{4}-\d{2}-\d{2})/.exec(prompt);
     const dates = swap ? [swap[1]] : [...prompt.matchAll(/^- (\d{4}-\d{2}-\d{2}): /gm)].map((m) => m[1]);
     const meals = dates.map((date) => ({ date, why: 'Passt gut zur Woche', reuseKey: null, recipe: recipe() }));

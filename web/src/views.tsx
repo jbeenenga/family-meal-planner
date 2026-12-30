@@ -10,8 +10,15 @@ const DIET: Record<string, { label: string; icon: string }> = {
   meat: { label: 'Fleisch', icon: '🍖' },
 };
 
-export function DietBadge({ diet }: { diet: string }) {
+export function DietBadge({ diet, compact }: { diet: string; compact?: boolean }) {
   const d = DIET[diet]!;
+  if (compact) {
+    return (
+      <span class={`badge badge--${diet}`} role="img" aria-label={d.label} title={d.label}>
+        {d.icon}
+      </span>
+    );
+  }
   return (
     <span class={`badge badge--${diet}`}>
       <span aria-hidden="true">{d.icon}</span> {d.label}
