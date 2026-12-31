@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { addDays, isoWeekday, todayInBerlin, weekStartOf } from '../src/domain/dates.js';
 
 describe('Datumslogik', () => {
@@ -25,5 +25,12 @@ describe('Datumslogik', () => {
     expect(todayInBerlin(new Date('2026-12-31T22:59:00Z'))).toBe('2026-12-31');
     // Sommerzeit (UTC+2)
     expect(todayInBerlin(new Date('2027-06-30T22:30:00Z'))).toBe('2027-07-01');
+  });
+
+  it('hängt nicht davon ab, wie das Locale ein Datum schreibt', () => {
+    // Manche Browser schreiben en-CA als 12/31/2026
+    const spy = vi.spyOn(Intl.DateTimeFormat.prototype as unknown as { format: unknown }, 'format', 'get').mockReturnValue(() => '12/31/2026');
+    expect(todayInBerlin(new Date('2026-12-31T12:00:00Z'))).toBe('2026-12-31');
+    spy.mockRestore();
   });
 });
