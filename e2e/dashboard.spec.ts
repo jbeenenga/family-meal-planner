@@ -251,7 +251,8 @@ test('Burger-Menü: öffnet, navigiert, schließt', async ({ page }) => {
   await nav.getByRole('link', { name: /Überblick/ }).click();
   await expect(page.getByTestId('week-overview')).toBeVisible();
   await expect(nav).toHaveCount(0);
-  await expect(page.locator('.topbar__page')).toHaveText('Überblick');
+  await expect(nav).toHaveCount(0);
+  await expect(page.locator('.topbar')).toHaveCount(0);
   await burger.click();
   await page.keyboard.press('Escape');
   await expect(nav).toHaveCount(0);
@@ -267,4 +268,76 @@ test('Einkauf: andere Woche per Pfeil und Link aus der Wochenansicht', async ({ 
   await page.goto(`${HEUTE}#/woche`);
   await page.getByRole('link', { name: /Einkaufsliste dieser Woche/ }).click();
   await expect(page).toHaveURL(/#\/einkauf\/2027-01-04$/);
+});
+
+test('Überblick: ganze Woche ohne Scrollen, Menüknopf in der Eckzelle', async ({ page }) => {
+  await page.goto(`${HEUTE}#/uebersicht`);
+  const wo = page.getByTestId('week-overview');
+  await expect(wo.locator('thead th')).toHaveCount(7);
+  await expect(wo.locator('tbody')).toContainText('Quesadillas');
+  await expect(wo.getByRole('heading', { level: 1 })).toHaveText('4. bis 10. Januar');
+  const size = await page.evaluate(() => ({ w: document.documentElement.scrollWidth - innerWidth, h: document.documentElement.scrollHeight - innerHeight }));
+  expect(size.w).toBeLessThanOrEqual(0);
+  expect(size.h).toBeLessThanOrEqual(0);
+  // Zeilen gleich hoch und bis unten gestreckt
+  const rows = await wo.locator('tbody tr').evaluateAll((trs) => trs.map((tr) => tr.getBoundingClientRect().height));
+  expect(Math.max(...rows) - Math.min(...rows)).toBeLessThanOrEqual(2);
+  const table = (await wo.locator('table').boundingBox())!;
+  expect(table.y + table.height).toBeGreaterThan(page.viewportSize()!.height - 80);
+  const burger = (await page.getByRole('button', { name: 'Menü' }).boundingBox())!;
+  const corner = (await wo.locator('.wo__corner').boundingBox())!;
+  expect(burger.x + burger.width).toBeLessThanOrEqual(corner.x + corner.width);
+  expect(burger.y + burger.height).toBeLessThanOrEqual(corner.y + corner.height);
+  for (const name of ['Menü', 'Vorherige Woche', 'Nächste Woche']) {
+    const box = (await page.getByRole(name === 'Menü' ? 'button' : 'link', { name }).boundingBox())!;
+    expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(48);
+  }
+});
+
+test('Überblick: Wochenwechsel per Knopf und Wischen', async ({ page }) => {
+  await page.goto(`${HEUTE}#/uebersicht`);
+  await expect(page.getByTestId('week-overview')).toBeVisible();
+  await page.getByRole('link', { name: 'Nächste Woche' }).click();
+  await expect(page).toHaveURL(/#\/uebersicht\/2027-01-11$/);
+  await page.getByRole('link', { name: 'Vorherige Woche' }).click();
+  await expect(page).toHaveURL(/#\/uebersicht\/2027-01-04$/);
+
+  // Simulierte Touch-Geste (WebKit erlaubt keine selbst erzeugten Touch-Objekte)
+  const swipe = (dx: number, dy: number) =>
+    page.getByTestId('week-overview').locator('tbody td').nth(3).evaluate(
+      (el, d) => {
+        const fire = (type: string, x: number, y: number) => {
+          const ev = new Event(type, { bubbles: true });
+          const touches = [{ clientX: x, clientY: y }];
+          Object.defineProperties(ev, { touches: { value: type === 'touchend' ? [] : touches }, changedTouches: { value: touches } });
+          el.dispatchEvent(ev);
+        };
+        fire('touchstart', 500, 400);
+        fire('touchend', 500 + d.dx, 400 + d.dy);
+      },
+      { dx, dy },
+    );
+  const range = page.getByTestId('week-overview').getByRole('heading', { level: 1 });
+  await swipe(-200, 20);
+  await expect(page).toHaveURL(/#\/uebersicht\/2027-01-11$/);
+  await expect(range).toHaveText('11. bis 17. Januar');
+  await swipe(200, -20);
+  await expect(page).toHaveURL(/#\/uebersicht\/2027-01-04$/);
+  // zu kurz oder überwiegend senkrecht: nichts passiert
+  await swipe(-40, 0);
+  await swipe(-120, 200);
+  await page.waitForTimeout(200);
+  await expect(page).toHaveURL(/#\/uebersicht\/2027-01-04$/);
+});
+
+test('Darstellung in den Einstellungen bleibt nach dem Neuladen erhalten', async ({ page }) => {
+  await page.goto('/#/einstellungen');
+  const group = page.getByRole('group', { name: 'Darstellung' });
+  await group.getByRole('button', { name: /Dunkel/ }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  await page.reload();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  await expect(group.getByRole('button', { name: /Dunkel/ })).toHaveAttribute('aria-pressed', 'true');
+  await group.getByRole('button', { name: /Automatisch/ }).click();
+  await expect(page.locator('html')).not.toHaveAttribute('data-theme');
 });

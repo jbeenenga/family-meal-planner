@@ -20,19 +20,6 @@ function useHash(): string {
   return hash;
 }
 
-type Theme = 'auto' | 'light' | 'dark';
-
-function useTheme(): [Theme, () => void] {
-  const [theme, setTheme] = useState<Theme>(() => (localStorage.getItem('wochenplaner:theme') as Theme) || 'auto');
-  useEffect(() => {
-    if (theme === 'auto') document.documentElement.removeAttribute('data-theme');
-    else document.documentElement.setAttribute('data-theme', theme);
-    localStorage.setItem('wochenplaner:theme', theme);
-  }, [theme]);
-  const next = () => setTheme((t) => (t === 'auto' ? 'light' : t === 'light' ? 'dark' : 'auto'));
-  return [theme, next];
-}
-
 const MENU = [
   { route: 'heute', routes: ['heute', 'woche'], href: '#/', icon: '📅', label: 'Woche' },
   { route: 'uebersicht', routes: ['uebersicht'], href: '#/uebersicht', icon: '👀', label: 'Überblick' },
@@ -47,7 +34,6 @@ export function App() {
   const [auth, setAuth] = useState<{ required: boolean; login: boolean }>({ required: false, login: false });
   const hash = useHash();
   const today = useToday();
-  const [theme, cycleTheme] = useTheme();
   const [menuOpen, setMenuOpen] = useState(false);
   const [result, setResult] = useState<LoadResult | null>(null);
   const parts = hash.replace(/^#\/?/, '').split('/');
@@ -83,13 +69,9 @@ export function App() {
     window.addEventListener('keydown', f);
     return () => window.removeEventListener('keydown', f);
   }, []);
-  const pageLabel = MENU.find((m) => m.routes.includes(route))?.label ?? (route === 'rezept' ? 'Rezept' : '');
-
   const timers = useTimers();
   const cooking = route === 'kochen';
   const plan: ApiPlan | null = result?.kind === 'plan' ? result.data : null;
-
-  const themeLabel = theme === 'auto' ? 'Automatisch' : theme === 'light' ? 'Hell' : 'Dunkel';
 
   let body;
   if (route === 'import') body = <ImportView onSaved={reload} />;
@@ -113,14 +95,10 @@ export function App() {
   return (
     <div class={`shell${cooking ? ' shell--cook' : ''}`}>
       {!cooking && (
-        <header class="topbar">
+        <>
           <button class="btn burger" aria-expanded={menuOpen} aria-controls="menu" aria-label="Menü" onClick={() => setMenuOpen(!menuOpen)}>
             <span aria-hidden="true">{menuOpen ? '✕' : '☰'}</span>
           </button>
-          <a class="brand" href="#/">
-            <span class="brand__mark" aria-hidden="true">◐</span> <span class="brand__name">Wochenplaner</span>
-          </a>
-          <span class="topbar__page" aria-live="polite">{pageLabel}</span>
           {menuOpen && <div class="menu__backdrop" onClick={() => setMenuOpen(false)} />}
           {menuOpen && (
             <nav class="menu" id="menu" aria-label="Hauptnavigation">
@@ -136,15 +114,10 @@ export function App() {
               )}
             </nav>
           )}
-          <div class="topbar__end">
-            {result?.kind === 'plan' && result.offline && <span class="badge badge--warn">Offline · letzter Stand</span>}
-            <button class="btn btn--ghost" onClick={cycleTheme} aria-label={`Darstellung: ${themeLabel}. Tippen zum Wechseln`}>
-              {theme === 'dark' ? '☾' : theme === 'light' ? '☀' : '◐'} <span class="btn__label">{themeLabel}</span>
-            </button>
-          </div>
-        </header>
+          {result?.kind === 'plan' && result.offline && <span class="badge badge--warn offline" role="status">Offline · letzter Stand</span>}
+        </>
       )}
-      <main class="main" id="main">{body}</main>
+      <main class={`main${route === 'uebersicht' ? ' main--wide' : ''}`} id="main">{body}</main>
       <Slideshow blocked={cooking || timers.length > 0} />
       {timers.length > 0 && (
         <aside class="timerdock" aria-label="Timer" aria-live="polite">

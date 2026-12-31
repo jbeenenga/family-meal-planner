@@ -1,3 +1,4 @@
+import { WeekNav } from './weeknav';
 import { useState } from 'preact/hooks';
 import { loadOverview, loadShoppingPreview, moveMeal, RATING_LABEL, saveMealState, sendPlan, sendToBring, type ApiPlan, type ImportOutcome, type Overview, type SendOutcome, type ShoppingPreview } from './api';
 import { useEffect } from 'preact/hooks';
@@ -101,12 +102,11 @@ export function Home(props: { data: ApiPlan; today: string; prevWeek: string; ne
 
       <section class="week" aria-labelledby="week-title">
         <div class="week__head">
-          <a class="btn btn--icon" href={`#/woche/${props.prevWeek}`} aria-label="Vorherige Woche">‹</a>
+          <WeekNav prev={`#/woche/${props.prevWeek}`} next={`#/woche/${props.nextWeek}`} />
           <h2 id="week-title" class="week__title">
             {data.plan.title ?? 'Woche'}
             {!(data.plan.title ?? '').includes(weekTitle(data.weekStart)) && <small>{weekTitle(data.weekStart)}</small>}
           </h2>
-          <a class="btn btn--icon" href={`#/woche/${props.nextWeek}`} aria-label="Nächste Woche">›</a>
         </div>
         <TandoorStatus data={data} />
         <p class="muted weeklinks">
@@ -378,9 +378,8 @@ function ShoppingHead({ data, prevWeek, nextWeek, isCurrent }: { data: ApiPlan; 
   return (
     <>
       <div class="week__head">
-        <a class="btn btn--icon" href={`#/einkauf/${prevWeek}`} aria-label="Vorherige Woche">‹</a>
+        <WeekNav prev={`#/einkauf/${prevWeek}`} next={`#/einkauf/${nextWeek}`} />
         <h1 class="week__title">Einkauf <small>{weekTitle(data.weekStart)}</small></h1>
-        <a class="btn btn--icon" href={`#/einkauf/${nextWeek}`} aria-label="Nächste Woche">›</a>
       </div>
       {!isCurrent && <p class="muted weeklinks"><a href="#/einkauf">Zur aktuellen Woche</a></p>}
     </>
