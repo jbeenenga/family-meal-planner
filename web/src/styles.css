@@ -312,3 +312,7 @@ h2 { font-size: 1.35rem; }
   .check:has(.check__amount) .check__text { grid-column: 2; grid-row: 1; overflow-wrap: break-word; }
   .check:has(.check__amount) .check__amount { grid-column: 2; grid-row: 2; min-width: 0; font-size: .85em; }
 }
+
+/* Lange Einträge (Albumnamen) dürfen ein Feld nicht über seine Spalte hinaus verbreitern */
+.settings__grid label { min-width: 0; grid-template-columns: minmax(0, 1fr); }
+.settings__grid select, .settings__grid input { width: 100%; min-width: 0; text-overflow: ellipsis; }

@@ -36,6 +36,10 @@ describe('Zeitplan', () => {
 describe('Einstellungen', () => {
   it('begrenzt und verwirft Unsinn', () => {
     const n = normalizeSlideshow({ idleSeconds: 1, secondsPerImage: 99999, days: [0, 3, 3, 9, 'x'], from: '25:00', to: '07:30', enabled: 'ja' });
+    expect(normalizeSlideshow({ albumId: '../x' }).albumId).toBe('');
+    const id = '33333333-3333-3333-3333-333333333333';
+    expect(normalizeSlideshow({ albumId: id }).albumId).toBe(id);
+    expect(normalizeSlideshow({ albumId: '' }, { ...DEFAULT_SLIDESHOW, albumId: id }).albumId).toBe('');
     expect(n).toMatchObject({ idleSeconds: 3, secondsPerImage: 300, days: [3], from: DEFAULT_SLIDESHOW.from, to: '07:30', enabled: true });
   });
   it('wird in SQLite gespeichert und teilweise aktualisiert', () => {
@@ -68,6 +72,56 @@ describe('Immich-Client', () => {
     const r = await c.preview('abc');
     expect(await r.text()).toBe('bild');
     expect(calls.at(-1)).toMatchObject({ url: 'http://immich/api/assets/abc/thumbnail?size=preview', key: 'k' });
+  });
+
+  const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200 });
+
+  it('Album bis v2: nimmt die Bilder am Album, auch fremde, ohne Videos, Papierkorb und Verstecktes', async () => {
+    const urls: string[] = [];
+    const f = (async (url: string) => {
+      urls.push(url);
+      return json({
+        assets: [
+          { id: 'eigen', type: 'IMAGE', ownerId: 'ich', visibility: 'timeline' },
+          { id: 'fremd', type: 'IMAGE', ownerId: 'andere', visibility: 'archive' },
+          { id: 'video', type: 'VIDEO' },
+          { id: 'weg', type: 'IMAGE', isTrashed: true },
+          { id: 'versteckt', type: 'IMAGE', visibility: 'hidden' },
+        ],
+      });
+    }) as unknown as typeof fetch;
+    const c = new ImmichClient({ baseUrl: 'http://immich', apiKey: 'k', fetch: f });
+    expect(await c.albumImageIds('album-1')).toEqual(['eigen', 'fremd']);
+    await c.albumImageIds('album-1');
+    expect(urls).toEqual(['http://immich/api/albums/album-1']); // zweiter Aufruf aus dem Zwischenspeicher
+  });
+
+  it('Album ab v3: sucht nach albumIds; ein Wechsel der Quelle nutzt nicht den alten Zwischenspeicher', async () => {
+    const bodies: unknown[] = [];
+    const f = (async (url: string, init: RequestInit) => {
+      if (url.includes('/api/albums/')) return json({ id: 'album-1', assetCount: 1 });
+      const body = JSON.parse(init.body as string);
+      bodies.push(body);
+      return json({ assets: { items: [{ id: body.isFavorite ? 'favorit' : 'aus-album' }], nextPage: null } });
+    }) as unknown as typeof fetch;
+    const c = new ImmichClient({ baseUrl: 'http://immich', apiKey: 'k', fetch: f });
+    expect(await c.favoriteIds()).toEqual(['favorit']);
+    expect(await c.albumImageIds('album-1')).toEqual(['aus-album']);
+    expect(bodies[1]).toMatchObject({ albumIds: ['album-1'], type: 'IMAGE' });
+    expect(bodies[1]).not.toHaveProperty('isFavorite');
+  });
+
+  it('Alben: eigene und geteilte zusammen, ohne Doppelte, nach Namen sortiert', async () => {
+    const f = (async (url: string) =>
+      json(url.endsWith('?shared=true')
+        ? [{ id: '2', albumName: 'Familie', assetCount: 3 }, { id: '3', albumName: 'Zoo', assetCount: 1 }]
+        : [{ id: '2', albumName: 'Familie', assetCount: 3 }, { id: '1', albumName: 'Urlaub', assetCount: 5 }])) as unknown as typeof fetch;
+    const c = new ImmichClient({ baseUrl: 'http://immich', apiKey: 'k', fetch: f });
+    expect(await c.albums()).toEqual([
+      { id: '2', name: 'Familie', count: 3 },
+      { id: '1', name: 'Urlaub', count: 5 },
+      { id: '3', name: 'Zoo', count: 1 },
+    ]);
   });
 
   it('Fehler enthalten keinen Key', async () => {

@@ -173,6 +173,21 @@ describe('API: Diashow', () => {
     expect((await app.inject('/api/slideshow/images')).statusCode).toBe(404);
   });
 
+  it('Alben auflisten; ein gewähltes Album ersetzt die Favoriten', async () => {
+    const album = '33333333-3333-3333-3333-333333333333';
+    const immich = {
+      albums: async () => [{ id: album, name: 'Familie', count: 1 }],
+      favoriteIds: async () => ['favorit'],
+      albumImageIds: async (id: string) => [`aus-${id}`],
+    };
+    const a = buildApp({ config: loadConfig({ IMPORT_TOKEN: 'geheim-geheim' }), service: new PlanService(openDb(':memory:')), immich: immich as never });
+    expect((await a.inject('/api/slideshow/albums')).json().albums).toEqual([{ id: album, name: 'Familie', count: 1 }]);
+    await a.inject({ method: 'PUT', url: '/api/slideshow', payload: { albumId: album } });
+    expect((await a.inject('/api/slideshow/images')).json().ids).toEqual([`aus-${album}`]);
+    await a.inject({ method: 'PUT', url: '/api/slideshow', payload: { albumId: '' } });
+    expect((await a.inject('/api/slideshow/images')).json().ids).toEqual(['favorit']);
+  });
+
   it('Bilder und Vorschau über den Server, ID wird geprüft', async () => {
     const immich = {
       favoriteIds: async () => ['11111111-1111-1111-1111-111111111111', '22222222-2222-2222-2222-222222222222'],
