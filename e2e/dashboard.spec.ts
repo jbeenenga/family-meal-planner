@@ -360,3 +360,18 @@ test('Darstellung in den Einstellungen bleibt nach dem Neuladen erhalten', async
   await group.getByRole('button', { name: /Automatisch/ }).click();
   await expect(page.locator('html')).not.toHaveAttribute('data-theme');
 });
+
+test('Content-Security-Policy: keine Ansicht wird blockiert', async ({ page }) => {
+  await page.addInitScript(() => {
+    const w = window as unknown as { csp: string[] };
+    w.csp = [];
+    document.addEventListener('securitypolicyviolation', (e) => w.csp.push(`${e.violatedDirective} ${e.blockedURI}`));
+  });
+  await page.goto(HEUTE);
+  await expect(page.getByTestId('hero')).toBeVisible();
+  for (const r of ['uebersicht', 'planen', 'einkauf', 'auswertung', 'einstellungen', 'import', 'rezept/2027-01-06', 'kochen/2027-01-06']) {
+    await page.evaluate((hash) => (location.hash = hash), `#/${r}`);
+    await page.waitForLoadState('networkidle');
+    expect(await page.evaluate(() => (window as unknown as { csp: string[] }).csp), r).toEqual([]);
+  }
+});

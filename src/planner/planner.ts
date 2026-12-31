@@ -32,7 +32,7 @@ export interface Proposal {
 export class PlannerError extends Error {
   constructor(
     message: string,
-    readonly kind: 'input' | 'llm' | 'invalid' = 'input',
+    readonly kind: 'input' | 'llm' | 'invalid' | 'limit' = 'input',
   ) {
     super(message);
   }
@@ -135,8 +135,10 @@ export class Planner {
     return `Mische: etwa die Hälfte (${Math.floor(count / 2)} von ${count}) bekannte, gut bewertete Rezepte, der Rest neue.`;
   }
 
-  async propose(input: PlanRequest): Promise<Proposal> {
+  /** `beforeLlm` läuft, sobald die Eingabe geprüft ist und das Sprachmodell gefragt wird; wirft es, unterbleibt die Anfrage. */
+  async propose(input: PlanRequest, beforeLlm?: () => void): Promise<Proposal> {
     const req = this.validateRequest(input);
+    beforeLlm?.();
     const ctx = this.context();
     const dayLines = req.days.map((d) => `- ${d.date}: ${d.adults} Erwachsene, ${d.children} Kinder${timeLimit(d.maxMinutes)}`).join('\n');
     const prompt = [
@@ -152,11 +154,12 @@ export class Planner {
   }
 
   /** Ersetzt ein Gericht des (noch ungespeicherten oder gespeicherten) Plans. */
-  async swap(plan: WeekPlan, date: string, reason: string, remember = false): Promise<Proposal> {
+  async swap(plan: WeekPlan, date: string, reason: string, remember = false, beforeLlm?: () => void): Promise<Proposal> {
     const v = validatePlan(plan);
     if (!v.ok) throw new PlannerError(`Der Plan ist ungültig: ${formatIssues(v.issues)}`);
     const target = v.plan.meals.find((m) => m.date === date);
     if (!target) throw new PlannerError('An diesem Tag ist kein Gericht geplant.');
+    beforeLlm?.();
     const why = reason.trim().slice(0, 500);
     if (remember && why) this.settings.addPreference(why);
     const others = v.plan.meals.filter((m) => m.date !== date);

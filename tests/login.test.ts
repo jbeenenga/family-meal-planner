@@ -89,3 +89,28 @@ describe('Anmeldung', () => {
     expect(String(r.headers['set-cookie'])).toMatch(/Max-Age=2592000/);
   });
 });
+
+describe('Härtung', () => {
+  const post = (app: ReturnType<typeof mk>, token?: string) =>
+    app.inject({ method: 'POST', url: '/api/plans?dryRun=1', payload: example(), headers: token ? { authorization: `Bearer ${token}` } : {} });
+
+  it('falsche IMPORT_TOKEN werden begrenzt, richtige zählen nicht', async () => {
+    const app = mk();
+    for (let i = 0; i < 15; i++) expect((await post(app, 'geheim-geheim')).statusCode).toBe(200);
+    for (let i = 0; i < 10; i++) expect((await post(app, 'falsch')).statusCode).toBe(401);
+    const r = await post(app, 'geheim-geheim');
+    expect(r.statusCode).toBe(429);
+    expect(r.headers['retry-after']).toBe('60');
+  });
+
+  it('Anfragen ohne Token zählen nicht mit', async () => {
+    const app = mk();
+    for (let i = 0; i < 15; i++) expect((await post(app)).statusCode).toBe(401);
+    expect((await post(app, 'geheim-geheim')).statusCode).toBe(200);
+  });
+
+  it('jede Antwort trägt die Content-Security-Policy', async () => {
+    const r = await mk().inject('/health');
+    expect(r.headers['content-security-policy']).toContain("default-src 'self'; img-src 'self' data:");
+  });
+});

@@ -66,6 +66,20 @@ describe('Kalender-Dienst', () => {
   };
   const ok = (async () => new Response(ics, { status: 200 })) as unknown as typeof fetch;
 
+  it('zu großer Download wird abgebrochen, der letzte Stand bleibt', async () => {
+    let body = ics;
+    const settings = new SettingsStore();
+    const fake = (async () => new Response(body)) as unknown as typeof fetch;
+    const svc = new CalendarService(settings, { urls: ['https://geheim.example/abc.ics'], fetch: fake, maxBytes: Buffer.byteLength(ics) }, () => new Date('2027-01-04T08:00:00Z'));
+    await svc.refresh(true);
+    expect(svc.forWeek('2027-01-04').errors).toEqual([]);
+    body = `${ics}x`;
+    await svc.refresh(true);
+    const w = svc.forWeek('2027-01-04');
+    expect(w.errors).toEqual(['Kalender 1: zu groß']);
+    expect(w.events.length).toBeGreaterThan(0);
+  });
+
   it('lädt, ordnet zu und liefert die Woche; webcal wird zu https', async () => {
     let url = '';
     const svc = mk((async (u: string) => ((url = u), new Response(ics))) as unknown as typeof fetch);

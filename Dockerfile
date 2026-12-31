@@ -1,5 +1,6 @@
 # syntax=docker/dockerfile:1
-FROM node:26-bookworm-slim AS build
+# Per Digest festgelegt; Dependabot hebt ihn an
+FROM node:26-bookworm-slim@sha256:91800df00693b328158b9ed5ed77eb28d63afdba500fed37789eed57dc17e214 AS build
 WORKDIR /app
 # Compiler nur in dieser Stufe: better-sqlite3 wird bei Bedarf selbst gebaut
 RUN apt-get update && apt-get install -y --no-install-recommends python3 make g++ \
@@ -12,7 +13,7 @@ COPY schema ./schema
 COPY web ./web
 RUN npm run build && npm prune --omit=dev
 
-FROM node:26-bookworm-slim
+FROM node:26-bookworm-slim@sha256:91800df00693b328158b9ed5ed77eb28d63afdba500fed37789eed57dc17e214
 ENV NODE_ENV=production PORT=3000 DATABASE_PATH=/data/wochenplaner.db TZ=Europe/Berlin
 WORKDIR /app
 COPY --from=build /app/node_modules ./node_modules

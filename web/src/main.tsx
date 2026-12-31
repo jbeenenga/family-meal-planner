@@ -4,7 +4,7 @@ import { installAuthWatcher } from './login';
 import { applyTheme } from './theme';
 import './styles.css';
 
-// Einmalige Übernahme der Browser-Daten (Häkchen, Darstellung, Token) aus der Zeit vor der Umbenennung
+// Einmalige Übernahme der Browser-Daten (Häkchen, Darstellung) aus der Zeit vor der Umbenennung
 try {
   for (const k of Object.keys(localStorage)) {
     if (k.startsWith('wochentisch:')) {
@@ -13,6 +13,8 @@ try {
       localStorage.removeItem(k);
     }
   }
+  // Das Import-Token liegt nur noch in sessionStorage; früher dauerhaft gespeicherte Kopien entfernen
+  localStorage.removeItem('wochenplaner:token');
 } catch {
   /* Speicher nicht verfügbar */
 }

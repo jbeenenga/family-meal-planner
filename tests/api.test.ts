@@ -238,6 +238,17 @@ describe('API: Planer', () => {
     expect((await a.inject('/api/plans/2027-01-11')).statusCode).toBe(200);
   });
 
+  it('Kontingent: ungültige Anfragen zählen nicht, nach 20 Planungen 429', async () => {
+    const a = await withPlanner();
+    const propose = (payload: object) => a.inject({ method: 'POST', url: '/api/planner/propose', payload });
+    for (let i = 0; i < 25; i++) expect((await propose({ ...body, days: [] })).statusCode).toBe(400);
+    expect((await a.inject({ method: 'POST', url: '/api/planner/swap', payload: { plan: {}, date: '2027-01-11', reason: '' } })).statusCode).toBe(400);
+    for (let i = 0; i < 20; i++) expect((await propose(body)).statusCode).toBe(200);
+    const r = await propose(body);
+    expect(r.statusCode).toBe(429);
+    expect(r.json().error).toBe('rate_limited');
+  });
+
   it('Vorlieben: anlegen, auflisten, löschen', async () => {
     const a = await withPlanner();
     const p = (await a.inject({ method: 'POST', url: '/api/preferences', payload: { text: 'Kein Koriander' } })).json();
