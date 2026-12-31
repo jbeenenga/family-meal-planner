@@ -4,6 +4,7 @@ import type { ApiPlan } from './api';
 import { weekStartOf } from '../../src/domain/dates';
 import { addDays, weekdayName, weekTitle } from './util';
 import { DietBadge, recipeOf } from './views';
+import { WeekNav } from './weeknav';
 
 interface Person {
   name: string;
@@ -78,40 +79,36 @@ export function WeekOverview({ weekStart, today, plan }: { weekStart: string; to
   const events = data?.events ?? [];
   const family = events.filter((e) => e.persons.length === 0);
   const showFamily = family.length > 0 || people.length === 0;
-
+  const prevHref = `#/uebersicht/${addDays(weekStart, -7)}`;
+  const nextHref = `#/uebersicht/${addDays(weekStart, 7)}`;
   return (
     <div class="wo" data-testid="week-overview">
-      <div class="week__head">
-        <a class="btn btn--icon" href={`#/uebersicht/${addDays(weekStart, -7)}`} aria-label="Vorherige Woche">‹</a>
-        <h1 class="week__title">Diese Woche im Blick<small>{weekTitle(weekStart)}</small></h1>
-        <a class="btn btn--icon" href={`#/uebersicht/${addDays(weekStart, 7)}`} aria-label="Nächste Woche">›</a>
-      </div>
-      {weekStart !== weekStartOf(today) && <p class="muted"><a href="#/uebersicht">Zur aktuellen Woche</a></p>}
+      <WeekNav prev={prevHref} next={nextHref} />
       {cal?.offline && <p class="note">Offline: Stand der letzten Anzeige.</p>}
       {data && !data.enabled && <p class="note">Der Kalender ist noch nicht eingerichtet (<code>CALENDAR_ICAL_URLS</code> in der <code>.env</code>). Hier erscheinen dann die Termine jeder Person; das Essen siehst du schon jetzt.</p>}
       {data?.enabled && people.length === 0 && <p class="note">Lege unter <a href="#/einstellungen">Einstellungen</a> die Namen an, damit Termine wie „Jonas: Zahnarzt“ der Person zugeordnet werden.</p>}
       {data?.errors.map((m) => <p class="note" role="alert" key={m}>{m}. Es werden die zuletzt geladenen Termine gezeigt.</p>)}
       <div class="wo__scroll">
-        <table class="wo__table">
-          <thead>
-            <tr>
-              <td class="wo__corner" />
+        <table class="wo__table" role="table" style={{ '--rows': 1 + people.length + (showFamily ? 1 : 0) }}>
+          <thead role="rowgroup">
+            <tr role="row">
+              <td role="cell" class="wo__corner" />
               {days.map((d) => (
-                <th scope="col" key={d} class={d === today ? 'wo__today' : d < today ? 'wo__past' : undefined} aria-current={d === today ? 'date' : undefined}>
+                <th role="columnheader" scope="col" key={d} class={d === today ? 'wo__today' : d < today ? 'wo__past' : undefined} aria-current={d === today ? 'date' : undefined}>
                   <span class="wo__dayname">{weekdayName(d).slice(0, 2)}</span>
                   <span class="wo__daynum">{Number(d.slice(8))}.</span>
                 </th>
               ))}
             </tr>
           </thead>
-          <tbody>
-            <tr>
-              <th scope="row" class="wo__rowhead">🍽 Essen</th>
+          <tbody role="rowgroup">
+            <tr role="row">
+              <th role="rowheader" scope="row" class="wo__rowhead">🍽 Essen</th>
               {days.map((d) => {
                 const m = meals.get(d);
                 const r = m ? recipeOf(m, plan ?? undefined) : null;
                 return (
-                  <td key={d} class={d === today ? 'wo__today' : d < today ? 'wo__past' : undefined}>
+                  <td role="cell" key={d} class={d === today ? 'wo__today' : d < today ? 'wo__past' : undefined}>
                     {m ? (
                       <a class="wo__meal" href={`#/rezept/${d}`}>
                         <strong>{r ? r.name : `Tandoor-Rezept ${isRecipeRef(m.recipe) ? m.recipe.tandoorRecipeId : ''}`}</strong>
@@ -125,10 +122,10 @@ export function WeekOverview({ weekStart, today, plan }: { weekStart: string; to
               })}
             </tr>
             {people.map((p) => (
-              <tr key={p.name}>
-                <th scope="row" class="wo__rowhead" style={{ borderLeftColor: p.color }}>{p.name}</th>
+              <tr role="row" key={p.name}>
+                <th role="rowheader" scope="row" class="wo__rowhead" style={{ borderLeftColor: p.color }}>{p.name}</th>
                 {days.map((d) => (
-                  <td key={d} class={d === today ? 'wo__today' : d < today ? 'wo__past' : undefined}>
+                  <td role="cell" key={d} class={d === today ? 'wo__today' : d < today ? 'wo__past' : undefined}>
                     <ul class="evts">
                       {events.filter((e) => e.date === d && e.persons.includes(p.name)).map((e, i) => <Event key={i} e={e} color={p.color} />)}
                     </ul>
@@ -137,10 +134,10 @@ export function WeekOverview({ weekStart, today, plan }: { weekStart: string; to
               </tr>
             ))}
             {showFamily && (
-              <tr>
-                <th scope="row" class="wo__rowhead">Familie</th>
+              <tr role="row">
+                <th role="rowheader" scope="row" class="wo__rowhead">Familie</th>
                 {days.map((d) => (
-                  <td key={d} class={d === today ? 'wo__today' : d < today ? 'wo__past' : undefined}>
+                  <td role="cell" key={d} class={d === today ? 'wo__today' : d < today ? 'wo__past' : undefined}>
                     <ul class="evts">
                       {events.filter((e) => e.date === d && e.persons.length === 0).map((e, i) => <Event key={i} e={e} />)}
                     </ul>
@@ -152,9 +149,11 @@ export function WeekOverview({ weekStart, today, plan }: { weekStart: string; to
         </table>
       </div>
       {!plan && <p class="muted">Für diese Woche gibt es noch keinen Essensplan. <a href="#/planen">Jetzt planen</a></p>}
-      <p class="muted wo__stamp">
-        {data?.enabled && (data.fetchedAt ? `Kalender zuletzt abgerufen: ${new Date(data.fetchedAt).toLocaleString('de-DE', { timeZone: 'Europe/Berlin', weekday: 'short', hour: '2-digit', minute: '2-digit' })} Uhr` : 'Kalender wurde noch nicht abgerufen.')}
-      </p>
+      <div class="muted wo__stamp">
+        <h1 class="wo__range">{weekTitle(weekStart)}</h1>
+        {weekStart !== weekStartOf(today) && <a class="wo__current" href="#/uebersicht">Zur aktuellen Woche</a>}
+        {data?.enabled && <span>{data.fetchedAt ? `Kalender zuletzt abgerufen: ${new Date(data.fetchedAt).toLocaleString('de-DE', { timeZone: 'Europe/Berlin', weekday: 'short', hour: '2-digit', minute: '2-digit' })} Uhr` : 'Kalender wurde noch nicht abgerufen.'}</span>}
+      </div>
     </div>
   );
 }
