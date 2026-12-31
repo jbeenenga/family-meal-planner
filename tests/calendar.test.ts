@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { assign } from '../src/calendar/people.js';
 import { CalendarService } from '../src/calendar/service.js';
 import { expandIcs } from '../src/calendar/ics.js';
-import { birthdayOf } from '../src/calendar/birthdays.js';
+import { birthdayOf, isMemorialOnly, memorialsOn } from '../src/calendar/birthdays.js';
 import { SettingsStore } from '../src/domain/settings.js';
 
 const ics = readFileSync(new URL('./fixtures/kalender.ics', import.meta.url), 'utf8');
@@ -196,6 +196,21 @@ describe('Geburtstage', () => {
     expect(b('Klara (*1910 +2022)')).toMatchObject({ name: 'Klara', age: 117, deceased: true });
     expect(b('Klara (*1910, † 2022)')).toMatchObject({ name: 'Klara', age: 117, deceased: true });
     expect(b('Klara (+2022)')).toMatchObject({ name: 'Klara', age: null, deceased: true });
+  });
+
+  it('Todestag aus dem vollen Datum, ab dem Jahr nach dem Tod', () => {
+    const entries = [{ title: 'Klara (*1910 +14.3.2022)' }, { title: 'Klara (*1910 +14.3.2022)' }, { title: 'Otto (*1920 +2001)' }];
+    expect(b(entries[0]!.title)).toMatchObject({ name: 'Klara', age: 117, deceased: true });
+    expect(memorialsOn(entries, ['2027-03-13', '2027-03-14'])).toEqual([{ date: '2027-03-14', name: 'Klara', age: null, deceased: true, memorial: true }]);
+    expect(memorialsOn(entries, ['2022-03-14'])).toEqual([]);
+  });
+
+  it('nur Todestag bekannt: Termin auf dem Todestag zählt nicht als Geburtstag', () => {
+    const only = (title: string, date: string) => isMemorialOnly({ title, date });
+    expect(only('Klara (+14.03.2022)', '2027-03-14')).toBe(true);
+    expect(only('Klara (+14.03.2022)', '2027-05-01')).toBe(false); // Termin am Geburtstag, Jahr unbekannt
+    expect(only('Klara (*1910 +14.03.2022)', '2027-03-14')).toBe(false); // am selben Tag geboren
+    expect(only('Klara (+2022)', '2027-03-14')).toBe(false);
   });
 
   it('ohne Jahr bleibt der Titel der Name', () => {

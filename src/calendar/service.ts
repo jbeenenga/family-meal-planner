@@ -1,7 +1,7 @@
 import type { SettingsStore } from '../domain/settings.js';
 import { addDays, todayInBerlin } from '../domain/dates.js';
 import { expandIcs, type CalEvent } from './ics.js';
-import { birthdayOf, type Birthday } from './birthdays.js';
+import { birthdayOf, isMemorialOnly, memorialsOn, type Birthday } from './birthdays.js';
 import type { LlmPort } from '../llm/port.js';
 import { assign, PALETTE, type AssignedEvent, type Person } from './people.js';
 
@@ -197,11 +197,9 @@ export class CalendarService {
     const cache = Object.entries(this.cache());
     const sources = cache.map(([, s]) => s);
     const inWeek = (e: CalEvent) => e.date >= weekStart && e.date <= weekEnd;
-    const birthdays = cache
-      .filter(([id]) => id.startsWith(BIRTHDAY))
-      .flatMap(([, s]) => s.events)
-      .filter(inWeek)
-      .map(birthdayOf)
+    const entries = cache.filter(([id]) => id.startsWith(BIRTHDAY)).flatMap(([, s]) => s.events);
+    const days = Array.from({ length: 7 }, (_, i) => addDays(weekStart, i));
+    const birthdays = [...entries.filter((e) => inWeek(e) && !isMemorialOnly(e)).map(birthdayOf), ...memorialsOn(entries, days)]
       .sort((a, b) => a.date.localeCompare(b.date) || a.name.localeCompare(b.name, 'de'));
     const events = cache
       .filter(([id]) => !id.startsWith(BIRTHDAY))

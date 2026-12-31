@@ -24,6 +24,7 @@ interface Birthday {
   name: string;
   age: number | null;
   deceased: boolean;
+  memorial?: boolean;
 }
 export interface WeekCalendar {
   enabled: boolean;
@@ -110,9 +111,9 @@ export function WeekOverview({ weekStart, today, plan }: { weekStart: string; to
                     </span>
                     <span class="wo__birthdays">
                       {data?.birthdays?.filter((b) => b.date === d).map((b) => (
-                        <span key={b.name} class={`wo__birthday${b.deceased ? ' wo__birthday--deceased' : ''}`}>
-                          <span aria-hidden="true">{b.deceased ? '' : '🎂\u00a0'}</span>
-                          {b.deceased && '†\u00a0'}{b.name}
+                        <span key={`${b.name}${b.memorial ? '-todestag' : ''}`} class={`wo__birthday${b.deceased ? ' wo__birthday--deceased' : ''}`}>
+                          {b.memorial ? <span role="img" aria-label="Todestag">{'🕯\u00a0'}</span> : <span aria-hidden="true">{b.deceased ? '' : '🎂\u00a0'}</span>}
+                          {b.deceased && !b.memorial && '†\u00a0'}{b.name}
                           {b.age !== null && <small> ({b.age}{'\u00a0'}{b.age === 1 ? 'Jahr' : 'Jahre'})</small>}
                         </span>
                       ))}

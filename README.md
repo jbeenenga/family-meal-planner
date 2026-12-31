@@ -325,6 +325,8 @@ Die Seite „Überblick“ zeigt für jeden Tag das Essen und die Termine jeder 
 | `Klaus` | 🎂 Klaus |
 | `Klaus (1999)` oder `Klaus (*1999)` | 🎂 Klaus (28 Jahre), im Jahr 2027 |
 | `Klara (*1910 +2022)` | † Klara (117 Jahre), im Jahr 2027 |
+| `Klara (*1910 +14.03.2022)` | wie oben, zusätzlich jedes Jahr am 14.03.: 🕯 Klara |
+| `Klara (+14.03.2022)`, Termin auf dem 14.03. (Geburtstag unbekannt) | nur 🕯 Klara am 14.03. |
 
 Statt `+` geht auch `†`. Namen aus diesem Kalender werden nicht an Gemini gesendet. Ein Geburtstag am 29. Februar erscheint bei jährlicher Wiederholung nur in Schaltjahren.
 

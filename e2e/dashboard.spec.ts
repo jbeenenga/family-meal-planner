@@ -258,6 +258,9 @@ test('Überblick: Essen und Termine je Person, Namen in den Einstellungen', asyn
   // Geburtstage oben beim Wochentag, mit Alter
   await expect(wo.locator('thead th.wo__today')).toContainText('Klaus (28 Jahre)');
   await expect(wo.locator('thead')).toContainText('† Klara (117 Jahre)');
+  // Todestag (7.1.) nur mit Kerze und Name
+  await expect(wo.locator('thead th').nth(3)).toContainText('🕯 Klara');
+  await expect(wo.locator('thead th').nth(3)).not.toContainText('Jahre');
   await page.evaluate(() => scrollTo(0, 0));
   await page.screenshot({ path: `test-results/ueberblick-${info.project.name}.png` });
 });
