@@ -28,6 +28,12 @@ describe('Anmeldung', () => {
     expect((await app.inject('/api/session')).json()).toEqual({ required: true, authenticated: false });
   });
 
+  it('auch kodiert geschriebene Pfade verlangen die Anmeldung', async () => {
+    const app = mk();
+    expect((await app.inject('/%61pi/plans')).statusCode).toBe(401);
+    expect((await app.inject({ method: 'POST', url: '/a%70i/preferences', payload: { text: 'x' } })).statusCode).toBe(401);
+  });
+
   it('falsches Passwort: 401 ohne Cookie; richtiges: Cookie, danach Zugriff', async () => {
     const app = mk();
     const bad = await app.inject({ method: 'POST', url: '/api/login', payload: { password: 'falsch' } });

@@ -95,7 +95,8 @@ export function buildApp(opts: AppOptions): FastifyInstance {
   const secure = (req: FastifyRequest) => req.protocol === 'https';
   if (auth) {
     app.addHook('onRequest', async (req, reply) => {
-      const path = req.url.split('?')[0] ?? '';
+      // Das Muster der gefundenen Route prüfen, nicht req.url: der Router dekodiert %xx erst beim Zuordnen
+      const path = req.routeOptions.url ?? '';
       if (!path.startsWith('/api/') || path === '/api/login' || path === '/api/session' || path === '/api/logout') return;
       if (OWN_TOKEN.some(([m, re]) => m === req.method && re.test(path))) return;
       const s = auth.verify(readCookie(req.headers.cookie, SESSION_COOKIE));
