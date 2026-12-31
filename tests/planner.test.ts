@@ -117,6 +117,43 @@ describe('Planer', () => {
     await expect(p.propose({ ...req(), days: [{ date: '2027-01-11', adults: 0, children: 0 }] })).rejects.toMatchObject({ kind: 'input' });
   });
 
+  it('hält die Kochzeit je Tag ein, auch beim Tauschen', async () => {
+    const meal = (date: string, key: string, totalMinutes: number | null) => ({ date, recipe: { ...newRecipe(key), totalMinutes } });
+    const limited: PlanRequest = { weekStart: W, days: [{ date: '2027-01-11', adults: 2, children: 2, maxMinutes: 30 }] };
+    const llm = new FakeLlm([{ meals: [meal('2027-01-11', 'lang', 90)] }, { meals: [meal('2027-01-11', 'kurz', 30)] }]);
+    const p = await new Planner(llm, svc, settings).propose(limited);
+    expect(p.plan.meals[0]).toMatchObject({ maxMinutes: 30, recipe: { key: 'kurz' } });
+    expect(llm.prompts[0]).toContain('höchstens 30 Minuten Gesamtzeit');
+    expect(llm.prompts[1]).toContain('dauert 90 Minuten');
+
+    const swapLlm = new FakeLlm([{ meals: [meal('2027-01-11', 'ohne', null)] }, { meals: [meal('2027-01-11', 'flott', 15)] }]);
+    const sw = await new Planner(swapLlm, svc, settings).swap(p.plan, '2027-01-11', '');
+    expect(sw.plan.meals[0]).toMatchObject({ maxMinutes: 30, recipe: { key: 'flott' } });
+    expect(swapLlm.prompts[0]).toContain('höchstens 30 Minuten Gesamtzeit');
+    expect(swapLlm.prompts[1]).toContain('totalMinutes');
+  });
+
+  it('prüft die Zeit auch bei bekannten Rezepten, ohne Zeitangabe bleiben sie erlaubt', async () => {
+    const plan = example();
+    const [slow, unknown] = plan.meals.map((m) => m.recipe as RecipeFull);
+    slow!.totalMinutes = 90;
+    delete unknown!.totalMinutes;
+    svc.import(plan);
+    const limited: PlanRequest = { weekStart: W, days: [{ date: '2027-01-11', adults: 2, children: 2, maxMinutes: 30 }] };
+    const llm = new FakeLlm([{ meals: [{ date: '2027-01-11', reuseKey: slow!.key }] }, { meals: [{ date: '2027-01-11', reuseKey: unknown!.key }] }]);
+    const p = await new Planner(llm, svc, settings).propose(limited);
+    expect((p.plan.meals[0]!.recipe as RecipeFull).key).toBe(unknown!.key);
+    expect(llm.prompts).toHaveLength(2);
+  });
+
+  it('lehnt ungültige Kochzeiten ab', async () => {
+    const p = new Planner(new FakeLlm([]), svc, settings);
+    for (const maxMinutes of ['30', 0, 4, 241, 1000, 30.5]) {
+      const bad = { weekStart: W, days: [{ date: '2027-01-11', adults: 2, children: 2, maxMinutes: maxMinutes as number }] };
+      await expect(p.propose(bad)).rejects.toMatchObject({ kind: 'input' });
+    }
+  });
+
   it('tauscht ein Gericht mit Begründung, merkt sich die Vorliebe, lässt den Rest unverändert', async () => {
     const first = new FakeLlm([{ meals: [{ date: '2027-01-11', recipe: newRecipe('a', 'Gericht A') }, { date: '2027-01-12', recipe: newRecipe('b', 'Gericht B') }] }]);
     const pl = new Planner(first, svc, settings);

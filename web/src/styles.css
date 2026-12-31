@@ -205,7 +205,7 @@ textarea { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: .85
 @media (prefers-reduced-motion: reduce) { .slideshow__slide { animation: none; } }
 .settings__grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 1rem; margin: 1rem 0; }
 .settings__grid label { display: grid; gap: .3rem; font-weight: 650; }
-.settings select, .settings input[type=time] { min-height: 48px; font: inherit; padding: 0 .7rem; border-radius: 12px; border: 1px solid var(--line); background: var(--bg); color: inherit; }
+.settings select, .settings input[type=time], .plan-day__time select { min-height: 48px; font: inherit; padding: 0 .7rem; border-radius: 12px; border: 1px solid var(--line); background: var(--bg); color: inherit; }
 
 .plan-list { list-style: none; padding: 0; margin: 1rem 0; display: grid; gap: 1rem; }
 .plan-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 1.1rem 1.3rem; }
