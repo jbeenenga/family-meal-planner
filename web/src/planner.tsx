@@ -42,12 +42,13 @@ async function call<T>(method: string, url: string, body?: unknown): Promise<{ o
 const PEOPLE_KEY = 'wochenplaner:planen:personen';
 /** Zuletzt gewählte Kochzeit je Wochentag, Index 0 = Montag */
 const TIME_KEY = 'wochenplaner:planen:kochzeit';
-const TIME_OPTIONS = [20, 30, 45, 60];
+/** „viel“ hat keine Obergrenze und ist der Standard */
+const TIME_OPTIONS = [{ minutes: 20, label: 'wenig (bis 20 Min.)' }, { minutes: 40, label: 'mittel (bis 40 Min.)' }];
 
 function savedTimes(): (number | null)[] {
   try {
     const v = JSON.parse(localStorage.getItem(TIME_KEY) ?? '[]') as unknown;
-    return Array.isArray(v) ? v.map((n) => (TIME_OPTIONS.includes(n as number) ? (n as number) : null)) : [];
+    return Array.isArray(v) ? v.map((n) => (TIME_OPTIONS.some((o) => o.minutes === n) ? (n as number) : null)) : [];
   } catch {
     return [];
   }
@@ -253,8 +254,8 @@ export function PlannerView({ today }: { today: string }) {
                 <span>Kinder <Stepper label={`Kinder am ${weekdayName(d.date)}`} value={d.children} onChange={(n) => patch(i, { children: n })} /></span>
                 <label class="plan-day__time">Kochzeit{' '}
                   <select aria-label={`Kochzeit am ${weekdayName(d.date)}`} value={String(d.maxMinutes ?? '')} onChange={(e) => patch(i, { maxMinutes: Number((e.target as HTMLSelectElement).value) || null })}>
-                    <option value="">egal</option>
-                    {TIME_OPTIONS.map((n) => <option key={n} value={String(n)}>bis {n} Min.</option>)}
+                    {TIME_OPTIONS.map((o) => <option key={o.minutes} value={String(o.minutes)}>{o.label}</option>)}
+                    <option value="">viel (mehr Zeit)</option>
                   </select>
                 </label>
               </span>
