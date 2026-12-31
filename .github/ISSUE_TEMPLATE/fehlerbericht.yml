@@ -1,0 +1,60 @@
+name: Fehlerbericht
+description: Etwas funktioniert nicht wie erwartet
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Bitte keine Geheimnisse einfügen:** keine Tokens, API-Keys, Passwörter, iCal-Adressen, privaten Domains oder Personendaten, auch nicht in Logs und Screenshots.
+        Sicherheitslücken bitte nicht hier melden, sondern über **Security → Report a vulnerability**.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Was ist passiert?
+      description: Was hast du gesehen, und was hättest du erwartet?
+    validations:
+      required: true
+  - type: textarea
+    id: schritte
+    attributes:
+      label: Schritte zum Nachstellen
+      placeholder: |
+        1. …
+        2. …
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Commit oder Image-Tag
+  - type: input
+    id: umgebung
+    attributes:
+      label: Umgebung
+      placeholder: z. B. iPad mit Safari, Docker Compose
+  - type: dropdown
+    id: anbindungen
+    attributes:
+      label: Aktive Anbindungen
+      multiple: true
+      options:
+        - Tandoor
+        - Home Assistant / Bring!
+        - Immich
+        - Gemini
+        - Google Kalender
+        - MCP
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: Vor dem Einfügen Geheimnisse und Personendaten entfernen.
+      render: shell
+  - type: checkboxes
+    id: geheimnisse
+    attributes:
+      label: Geheimnisse
+      options:
+        - label: Ich habe Text, Logs und Screenshots auf Geheimnisse und Personendaten geprüft.
+          required: true

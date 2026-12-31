@@ -1,0 +1,26 @@
+name: Vorschlag
+description: Idee für eine neue Funktion oder Verbesserung
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Bitte keine Geheimnisse einfügen:** keine Tokens, API-Keys, Passwörter, iCal-Adressen, privaten Domains oder Personendaten, auch nicht in Screenshots.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Welches Problem soll gelöst werden?
+      description: In welcher Situation fehlt dir etwas?
+    validations:
+      required: true
+  - type: textarea
+    id: idee
+    attributes:
+      label: Dein Vorschlag
+    validations:
+      required: true
+  - type: textarea
+    id: alternativen
+    attributes:
+      label: Alternativen
+      description: Was hast du sonst überlegt, oder wie behilfst du dir heute?
