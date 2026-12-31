@@ -26,6 +26,19 @@ Ein erneutes Speichern derselben Woche ersetzt den Plan (idempotent); die alte F
 
 Es gibt bewusst **kein** Werkzeug zum Löschen und keines, das direkt an Bring! sendet.
 
+## Connector in claude.ai einrichten
+
+Laut [Anthropics Dokumentation zur Connector-Anmeldung](https://claude.com/docs/connectors/building/authentication) und der [Hilfeseite zu eigenen Connectoren](https://support.claude.com/en/articles/11175166-getting-started-with-custom-connectors-using-remote-mcp) (abgerufen am 31.12.2026) nimmt ein eigener Connector einen festen Token im Header an. Ein OAuth-Server ist dafür nicht nötig.
+
+> Mit dem Wochenplaner selbst ist das **noch nicht ausprobiert**.
+
+1. MCP-Host wie im README unter „Reverse Proxy“ einrichten. Er muss aus dem öffentlichen Internet per HTTPS auf Port 443 erreichbar sein, denn die Anfragen kommen von Anthropics Servern, nicht vom Handy.
+2. In claude.ai unter [Anpassen → Connectors](https://claude.ai/customize/connectors) einen eigenen Connector mit der Adresse `https://mcp.example.com/mcp` hinzufügen.
+3. Als Anmeldeart **API key** wählen, unter „Send as“ **Authorization: Bearer**, und den Wert von `MCP_TOKEN` einfügen (ohne „Bearer“ davor).
+4. In einem neuen Chat, auch in der Handy-App, etwa „Zeig mir das Plan-Schema“ fragen.
+
+In Team- und Enterprise-Konten nutzen alle Mitglieder denselben Token.
+
 ## Plan-JSON
 
 Oberste Ebene (keine weiteren Felder erlaubt):

@@ -148,7 +148,7 @@ server {
 
 ### MCP: `mcp.example.com` (optional, nur wenn du MCP nutzt)
 
-Nur nötig, wenn Claude aus der Cloud den MCP-Server erreichen soll; dann muss der Endpunkt per HTTPS auf Port 443 öffentlich sein. Es darf nur `/mcp` durch, Dashboard und `/api` bleiben gesperrt. Die Anmeldung ist ein statischer Bearer-Token (`MCP_TOKEN`); einen OAuth-Server gibt es bewusst nicht. Ob die Claude-Weboberfläche einen statischen Token akzeptiert, ist ungeprüft; Claude Code und API-Clients können den Header setzen. Ohne MCP-Nutzung diesen Host gar nicht einrichten.
+Nur nötig, wenn Claude aus der Cloud den MCP-Server erreichen soll; dann muss der Endpunkt per HTTPS auf Port 443 öffentlich sein. Es darf nur `/mcp` durch, Dashboard und `/api` bleiben gesperrt. Die Anmeldung ist ein statischer Bearer-Token (`MCP_TOKEN`); einen OAuth-Server gibt es bewusst nicht. claude.ai und die Handy-App können ihn laut Anthropic mitsenden, siehe [docs/skill-anbindung.md](docs/skill-anbindung.md#connector-in-claudeai-einrichten); Claude Code und API-Clients setzen den Header selbst. Ohne MCP-Nutzung diesen Host gar nicht einrichten.
 
 ```nginx
 server {
