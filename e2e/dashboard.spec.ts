@@ -199,6 +199,8 @@ test('Planen: Vorschlag, Tauschen mit Grund, Übernehmen, Vorlieben', async ({ p
   // Wochenende bleibt aus, Mittwoch ausschalten
   await page.getByRole('checkbox', { name: /Mittwoch/ }).uncheck();
   await page.getByLabel(/Wünsche/).fill('Dienstag etwas Schnelles');
+  await page.getByLabel('Kochzeit am Montag').selectOption('20');
+  await page.screenshot({ path: `test-results/planen-auswahl-${info.project.name}.png`, fullPage: true });
   await page.getByRole('button', { name: 'Plan vorschlagen' }).click();
   const prop = page.getByTestId('proposal');
   await expect(prop).toBeVisible();
