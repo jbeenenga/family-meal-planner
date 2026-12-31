@@ -256,8 +256,8 @@ test('Überblick: Essen und Termine je Person, Namen in den Einstellungen', asyn
   await expect(wo.locator('tbody tr').last()).toContainText('Müllabfuhr');
   await expect(wo.locator('tbody')).toContainText('Familie');
   // Geburtstage oben beim Wochentag, mit Alter
-  await expect(wo.locator('thead th.wo__today')).toContainText('Klaus wird 28');
-  await expect(wo.locator('thead')).toContainText('† Klara wäre 117');
+  await expect(wo.locator('thead th.wo__today')).toContainText('Klaus (28 Jahre)');
+  await expect(wo.locator('thead')).toContainText('† Klara (117 Jahre)');
   await page.evaluate(() => scrollTo(0, 0));
   await page.screenshot({ path: `test-results/ueberblick-${info.project.name}.png` });
 });

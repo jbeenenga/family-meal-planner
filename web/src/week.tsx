@@ -113,7 +113,7 @@ export function WeekOverview({ weekStart, today, plan }: { weekStart: string; to
                         <span key={b.name} class={`wo__birthday${b.deceased ? ' wo__birthday--deceased' : ''}`}>
                           <span aria-hidden="true">{b.deceased ? '' : '🎂\u00a0'}</span>
                           {b.deceased && '†\u00a0'}{b.name}
-                          {b.age !== null && <small> {b.deceased ? `wäre ${b.age}` : `wird ${b.age}`}</small>}
+                          {b.age !== null && <small> ({b.age}{'\u00a0'}{b.age === 1 ? 'Jahr' : 'Jahre'})</small>}
                         </span>
                       ))}
                     </span>
