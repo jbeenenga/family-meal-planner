@@ -180,3 +180,61 @@ describe('Bewertungen im Kochprotokoll', () => {
     expect(sync().feedbackPending()).toBe(0);
   });
 });
+
+describe('Essensplan nach dem Verschieben aufräumen', () => {
+  // Der Samstag wird frei gemacht, damit es ein Verschiebeziel gibt
+  const withFreeDay = () => {
+    const p = example();
+    p.meals = p.meals.filter((m) => m.date !== '2027-01-09');
+    plans.import(p);
+  };
+  const dates = () => [...tandoor.mealPlan.keys()].map((k) => k.split('|')[1]).sort();
+
+  it('entfernt den alten Eintrag und legt den neuen an, auch beim Zurückverschieben', async () => {
+    withFreeDay();
+    await sync().syncWeek(W);
+    plans.moveMeal(W, '2027-01-04', 'lunch', '2027-01-09');
+    await sync().syncWeek(W);
+    expect(dates()).toEqual(['2027-01-05', '2027-01-06', '2027-01-07', '2027-01-08', '2027-01-09', '2027-01-10']);
+    plans.moveMeal(W, '2027-01-09', 'lunch', '2027-01-04');
+    await sync().syncWeek(W);
+    expect(dates()).toEqual(['2027-01-04', '2027-01-05', '2027-01-06', '2027-01-07', '2027-01-08', '2027-01-10']);
+  });
+
+  it('lässt von Hand angelegte Einträge stehen', async () => {
+    withFreeDay();
+    await sync({ write: true, mealPlan: false }).syncWeek(W);
+    const id = plans.get(W)!.state['2027-01-04|lunch']!.tandoorRecipeId!;
+    tandoor.mealPlan.set(`${id}|2027-01-04`, 999); // schon vor der App in Tandoor
+    const full = sync();
+    db.prepare('DELETE FROM tandoor_sync').run();
+    await full.syncWeek(W);
+    plans.moveMeal(W, '2027-01-04', 'lunch', '2027-01-09');
+    await full.syncWeek(W);
+    expect(tandoor.mealPlan.get(`${id}|2027-01-04`)).toBe(999);
+    expect(tandoor.calls).not.toContain('delete-mealplan:999');
+  });
+
+  it('versucht es erneut, wenn Tandoor beim Entfernen nicht erreichbar war', async () => {
+    withFreeDay();
+    const s = sync();
+    await s.syncWeek(W);
+    plans.moveMeal(W, '2027-01-04', 'lunch', '2027-01-09');
+    tandoor.down = true;
+    await s.syncWeek(W);
+    expect(s.status().pending).toBeGreaterThan(0);
+    tandoor.down = false;
+    await s.syncWeek(W);
+    expect(dates()).not.toContain('2027-01-04');
+    expect(s.status()).toMatchObject({ pending: 0, failed: 0 });
+  });
+
+  it('löscht im Trockenlauf nichts', async () => {
+    withFreeDay();
+    await sync().syncWeek(W);
+    plans.moveMeal(W, '2027-01-04', 'lunch', '2027-01-09');
+    const r = await sync({ write: false, mealPlan: true }).syncWeek(W);
+    expect(dates()).toContain('2027-01-04');
+    expect(r.flatMap((m) => m.actions)).toContain('Würde alten Essensplan-Eintrag entfernen');
+  });
+});
