@@ -1,6 +1,8 @@
+import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { PreferencesPanel } from './planner';
 import { CalendarSettings } from './week';
+import { applyTheme, storedTheme, type Theme } from './theme';
 import { DEFAULT_SLIDESHOW, slideshowAllowedNow, type SlideshowSettings } from '../../src/domain/slideshow';
 
 export interface SlideshowInfo {
@@ -135,6 +137,26 @@ export function Slideshow({ blocked }: { blocked: boolean }) {
 
 const DAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
 
+const THEMES: { value: Theme; label: string }[] = [
+  { value: 'auto', label: '◐ Automatisch' },
+  { value: 'light', label: '☀ Hell' },
+  { value: 'dark', label: '☾ Dunkel' },
+];
+
+function ThemeSettings() {
+  const [theme, setTheme] = useState(storedTheme);
+  return (
+    <section class="feedback">
+      <h2>Darstellung</h2>
+      <div class="rating" role="group" aria-label="Darstellung">
+        {THEMES.map((t) => (
+          <button key={t.value} class={`btn${theme === t.value ? ' is-on' : ''}`} aria-pressed={theme === t.value} onClick={() => { applyTheme(t.value); setTheme(t.value); }}>{t.label}</button>
+        ))}
+      </div>
+    </section>
+  );
+}
+
 export function SettingsView() {
   const [info, setInfo] = useState<SlideshowInfo | null | undefined>(undefined);
   const [msg, setMsg] = useState('');
@@ -150,8 +172,15 @@ export function SettingsView() {
       .then((r) => setAlbums(r?.albums ?? null))
       .catch(() => setAlbums(null));
   }, [info?.available]);
-  if (info === undefined) return <p class="loading" role="status">Lade Einstellungen …</p>;
-  if (!info) return <p class="note">Einstellungen konnten nicht geladen werden (Server nicht erreichbar?).</p>;
+  const shell = (content: ComponentChildren) => (
+    <div class="settings" data-testid="settings">
+      <h1>Einstellungen</h1>
+      <ThemeSettings />
+      {content}
+    </div>
+  );
+  if (info === undefined) return shell(<p class="loading" role="status">Lade Einstellungen …</p>);
+  if (!info) return shell(<p class="note">Einstellungen konnten nicht geladen werden (Server nicht erreichbar?).</p>);
   const s = info.settings;
   const update = async (patch: Partial<SlideshowSettings>) => {
     const r = await saveSlideshow(patch);
@@ -161,9 +190,8 @@ export function SettingsView() {
     } else setMsg('Konnte nicht gespeichert werden.');
   };
   const toggleDay = (d: number) => update({ days: s.days.includes(d) ? s.days.filter((x) => x !== d) : [...s.days, d] });
-  return (
-    <div class="settings" data-testid="settings">
-      <h1>Einstellungen</h1>
+  return shell(
+    <>
       <section class="feedback">
         <h2>Diashow</h2>
         {!info.available && <p class="note">Immich ist nicht angebunden (IMMICH_ENABLED, IMMICH_URL und IMMICH_API_KEY in der .env). Die Einstellungen gelten, sobald es verbunden ist.</p>}
@@ -207,6 +235,6 @@ export function SettingsView() {
       </section>
       <CalendarSettings />
       <PreferencesPanel />
-    </div>
+    </>,
   );
 }

@@ -1,6 +1,7 @@
 import { render } from 'preact';
 import { App } from './app';
 import { installAuthWatcher } from './login';
+import { applyTheme } from './theme';
 import './styles.css';
 
 // Einmalige Übernahme der Browser-Daten (Häkchen, Darstellung, Token) aus der Zeit vor der Umbenennung
@@ -16,6 +17,7 @@ try {
   /* Speicher nicht verfügbar */
 }
 
+applyTheme();
 installAuthWatcher();
 render(<App />, document.getElementById('app')!);
 

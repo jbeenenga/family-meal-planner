@@ -322,7 +322,7 @@ Der Abruf läuft alle 15 Minuten; fällt der Kalender aus, bleibt der letzte Sta
 
 ### Bedienung und Überblick
 
-Die Navigation liegt in einem Burger-Menü (☰ oben links). Im Überblick ist die Essensspalte schmal gehalten. Ein Termin mit mehreren Namen („Jonas, Sarah: Elternabend“) erscheint bei jeder genannten Person.
+Es gibt keine Titelleiste: Die Navigation liegt in einem Burger-Menü hinter dem schwebenden ☰-Knopf oben links. Auf „Woche“, „Überblick“ und „Einkauf“ wechselt man die Woche mit ‹ und › am linken und rechten Rand oder durch Wischen. Im Überblick steht der Wochenbereich klein unter der Tabelle. Hell, Dunkel oder Automatisch stellt man unter „Einstellungen“ ein. Ohne Verbindung zum Server erscheint unten links „Offline · letzter Stand“. Im Überblick ist die Essensspalte schmal gehalten. Ein Termin mit mehreren Namen („Jonas, Sarah: Elternabend“) erscheint bei jeder genannten Person.
 
 ## Lizenz und Mitwirken
 
