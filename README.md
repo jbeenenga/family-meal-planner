@@ -118,7 +118,9 @@ Die `.env` gehört nie ins Repository.
 
 ## Reverse Proxy (nginx)
 
-TLS-Zertifikate (`ssl_certificate` …) sind hier ausgelassen; die Pfade sind Beispiele.
+TLS-Zertifikate (`ssl_certificate` …) sind hier ausgelassen; die Pfade sind Beispiele. `listen 443 ssl http2;` läuft auch mit den älteren nginx-Paketen der Distributionen; ab nginx 1.25.1 meldet es nur eine Warnung (dort alternativ `listen 443 ssl;` und `http2 on;`).
+
+`X-Forwarded-For` wird bewusst mit `$remote_addr` **überschrieben**: Mit `$proxy_add_x_forwarded_for` könnte ein Client eine beliebige Adresse vorgeben und so die Begrenzung falscher Passwörter und Tokens umgehen.
 
 ### Dashboard: `planner.example.com` (ganze App)
 
@@ -126,8 +128,7 @@ Gedacht für Heimnetz/VPN. Das Dashboard braucht HTTPS, sonst funktioniert der W
 
 ```nginx
 server {
-    listen 443 ssl;
-    http2 on;
+    listen 443 ssl http2;
     server_name planner.example.com;
     # ssl_certificate / ssl_certificate_key ...
 
@@ -140,7 +141,7 @@ server {
         proxy_pass http://127.0.0.1:3000;
         proxy_set_header Host $host;
         proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-For $remote_addr;
         proxy_set_header X-Forwarded-Proto $scheme;
     }
 }
@@ -152,8 +153,7 @@ Nur nötig, wenn Claude aus der Cloud den MCP-Server erreichen soll; dann muss d
 
 ```nginx
 server {
-    listen 443 ssl;
-    http2 on;
+    listen 443 ssl http2;
     server_name mcp.example.com;
     # ssl_certificate / ssl_certificate_key ...
 
@@ -162,7 +162,7 @@ server {
     location = /mcp {
         proxy_pass http://127.0.0.1:3000;
         proxy_set_header Host $host;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-For $remote_addr;
         proxy_set_header X-Forwarded-Proto $scheme;
         # Streamable HTTP / SSE
         proxy_http_version 1.1;
@@ -229,13 +229,12 @@ Das Paket ist nach dem ersten Bauen zunächst **privat**. Entweder unter GitHub 
 
 ## Sicherung und Wiederherstellung (SQLite)
 
-Daten: Volume `wochenplaner-data`, Datei `/data/wochenplaner.db`.
+Daten: die Datei `/data/wochenplaner.db` in einem Docker-Volume. Compose stellt dem Volume-Namen den Projektnamen voran (z. B. `family-meal-planner_wochenplaner-data`). Deshalb greifen die Befehle mit `--volumes-from wochenplaner` über den Container zu; `-v wochenplaner-data:/data` würde ein neues, leeres Volume anlegen.
 
-**Backup im laufenden Betrieb** (konsistent, falls `sqlite3` im Container oder auf dem Host verfügbar ist):
+**Backup im laufenden Betrieb** (konsistent, mit `sqlite3` aus einem Hilfscontainer):
 
 ```sh
-# Variante A: Volume-Datei mit sqlite3 auf dem Host sichern
-docker run --rm -v wochenplaner-data:/data -v "$PWD":/backup alpine \
+docker run --rm --volumes-from wochenplaner -v "$PWD":/backup alpine \
   sh -c "apk add --no-cache sqlite && sqlite3 /data/wochenplaner.db \".backup '/backup/wochenplaner-$(date +%F).db'\""
 ```
 
@@ -247,18 +246,18 @@ docker cp wochenplaner:/data/wochenplaner.db ./wochenplaner-$(date +%F).db
 docker compose start wochenplaner
 ```
 
-Bei gestopptem Container eventuell vorhandene `-wal`/`-shm`-Dateien mitkopieren.
+Nach einem sauberen Stopp steht alles in der `.db`-Datei. Liegen daneben noch `-wal`/`-shm`-Dateien (Absturz), diese mitkopieren.
 
-**Wiederherstellen:**
+**Wiederherstellen** (Dateiname anpassen, die Datei liegt im aktuellen Ordner):
 
 ```sh
 docker compose stop wochenplaner
-docker cp ./wochenplaner-2026-01-05.db wochenplaner:/data/wochenplaner.db
-docker run --rm -v wochenplaner-data:/data alpine sh -c "rm -f /data/wochenplaner.db-wal /data/wochenplaner.db-shm && chown 1000:1000 /data/wochenplaner.db"
+docker run --rm --volumes-from wochenplaner -v "$PWD":/backup alpine sh -c \
+  "rm -f /data/wochenplaner.db-wal /data/wochenplaner.db-shm && cp /backup/wochenplaner-2026-01-05.db /data/wochenplaner.db && chown 1000:1000 /data/wochenplaner.db"
 docker compose start wochenplaner
 ```
 
-(UID 1000 ist der Benutzer `node` im Image.) Danach `/health` und das Dashboard prüfen.
+Das `chown` ist nötig: UID 1000 ist der Benutzer `node` im Image, sonst kann die App die Datenbank nur lesen. Mit dem fertigen Image bei allen `docker compose`-Befehlen `-f docker-compose.ghcr.yml` ergänzen. Danach `/health` und das Dashboard prüfen und probeweise eine Bewertung speichern.
 
 ## Entwicklung
 
