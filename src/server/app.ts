@@ -1,6 +1,6 @@
 import { timingSafeEqual } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify';
+import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
 import fastifyStatic from '@fastify/static';
 import type { Config } from '../config.js';
 import { todayInBerlin, weekStartOf, parseDate } from '../domain/dates.js';
@@ -49,17 +49,38 @@ function tokenOk(req: FastifyRequest, expected: string): boolean {
   return a.length === b.length && timingSafeEqual(a, b);
 }
 
+/**
+ * Alles kommt von der eigenen Adresse; `data:` nur für Bilder.
+ * frame-ancestors, base-uri und form-action erben nicht von default-src und stehen deshalb eigens da.
+ */
+const CSP = "default-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'";
+
 export function buildApp(opts: AppOptions): FastifyInstance {
   const { config, service } = opts;
   const now = opts.now ?? (() => new Date());
   const app = Fastify({ logger: opts.logger ?? false, bodyLimit: 1024 * 1024, trustProxy: config.trustProxy });
   app.addHook('onSend', async (_req, reply) => {
+    reply.header('content-security-policy', CSP);
     reply.header('x-content-type-options', 'nosniff');
     reply.header('x-frame-options', 'DENY');
     reply.header('referrer-policy', 'no-referrer');
   });
 
   app.get('/health', async () => ({ status: 'ok' }));
+
+  // Nur falsche Tokens zählen; wer zu oft danebenliegt, wartet auch mit dem richtigen
+  const tokenFails = limiter(10);
+  /** Prüft das IMPORT_TOKEN; bei false ist die Antwort schon gesendet. */
+  const importAuthorized = (req: FastifyRequest, reply: FastifyReply): boolean => {
+    if (tokenFails.blocked(req.ip)) {
+      void reply.code(429).header('Retry-After', '60').send({ error: 'rate_limited', message: 'Zu viele Fehlversuche, bitte eine Minute warten.' });
+      return false;
+    }
+    if (config.importToken && tokenOk(req, config.importToken)) return true;
+    if (req.headers.authorization) tokenFails(req.ip);
+    void reply.code(401).header('WWW-Authenticate', 'Bearer').send({ error: 'unauthorized', message: 'Token fehlt oder ist falsch.' });
+    return false;
+  };
 
   // Anmeldung: nur aktiv, wenn DASHBOARD_PASSWORD gesetzt ist
   const auth = config.dashboardPassword ? makeAuth(config.dashboardPassword, config.sessionDays) : null;
@@ -104,7 +125,7 @@ export function buildApp(opts: AppOptions): FastifyInstance {
 
   app.post('/api/tandoor/sync', async (req, reply) => {
     if (!opts.tandoor) return reply.code(404).send({ error: 'tandoor_disabled', message: 'Die Tandoor-Anbindung ist abgeschaltet.' });
-    if (!config.importToken || !tokenOk(req, config.importToken)) return reply.code(401).send({ error: 'unauthorized', message: 'Token fehlt oder ist falsch.' });
+    if (!importAuthorized(req, reply)) return reply;
     const weeks = service.listWeeks().slice(0, 8);
     const results: Record<string, unknown> = {};
     for (const w of weeks) {
@@ -137,7 +158,7 @@ export function buildApp(opts: AppOptions): FastifyInstance {
 
   app.post('/api/shopping/test-item', async (req, reply) => {
     if (!opts.shopping?.enabled) return reply.code(404).send({ error: 'disabled', message: 'Die Bring!-Anbindung ist abgeschaltet.' });
-    if (!config.importToken || !tokenOk(req, config.importToken)) return reply.code(401).send({ error: 'unauthorized', message: 'Token fehlt oder ist falsch.' });
+    if (!importAuthorized(req, reply)) return reply;
     try {
       return await opts.shopping.sendTestItem();
     } catch (e) {
@@ -147,7 +168,7 @@ export function buildApp(opts: AppOptions): FastifyInstance {
 
   app.post<{ Params: { weekStart: string } }>('/api/tandoor/rebuild/:weekStart', async (req, reply) => {
     if (!opts.tandoor) return reply.code(404).send({ error: 'tandoor_disabled', message: 'Die Tandoor-Anbindung ist abgeschaltet.' });
-    if (!config.importToken || !tokenOk(req, config.importToken)) return reply.code(401).send({ error: 'unauthorized', message: 'Token fehlt oder ist falsch.' });
+    if (!importAuthorized(req, reply)) return reply;
     if (!parseDate(req.params.weekStart)) return reply.code(400).send({ error: 'bad_date', message: 'Ungültiges Datum, erwartet YYYY-MM-DD.' });
     try {
       const r = await opts.tandoor.sync.rebuildWeek(req.params.weekStart);
@@ -210,23 +231,23 @@ export function buildApp(opts: AppOptions): FastifyInstance {
   const settings = opts.settings ?? new SettingsStore();
   // Planung per Sprachmodell: vom Dashboard im Heimnetz aus; wegen des Kontingents begrenzt
   const planHits: number[] = [];
-  const planAllowed = () => {
+  /** Wird vom Planer erst nach der Eingabeprüfung aufgerufen: ungültige Anfragen kosten nichts. */
+  const usePlanQuota = () => {
     const t = Date.now();
     while (planHits.length && t - planHits[0]! > 3_600_000) planHits.shift();
-    if (planHits.length >= 20) return false;
+    if (planHits.length >= 20) throw new PlannerError('Zu viele Planungen in der letzten Stunde.', 'limit');
     planHits.push(t);
-    return true;
   };
   const plannerError = (e: unknown, reply: { code: (n: number) => { send: (b: unknown) => unknown } }) => {
+    if (e instanceof PlannerError && e.kind === 'limit') return reply.code(429).send({ error: 'rate_limited', message: e.message });
     if (e instanceof PlannerError) return reply.code(e.kind === 'input' ? 400 : e.kind === 'invalid' ? 422 : 502).send({ error: `planner_${e.kind}`, message: e.message });
     return reply.code(500).send({ error: 'planner_error', message: 'Unerwarteter Fehler bei der Planung.' });
   };
   app.get('/api/planner', async () => ({ available: !!opts.planner, preferences: settings.preferences() }));
   app.post('/api/planner/propose', async (req, reply) => {
     if (!opts.planner) return reply.code(404).send({ error: 'disabled', message: 'Die Planung ist nicht eingerichtet (GEMINI_API_KEY fehlt).' });
-    if (!planAllowed()) return reply.code(429).send({ error: 'rate_limited', message: 'Zu viele Planungen in der letzten Stunde.' });
     try {
-      return await opts.planner.propose((req.body ?? {}) as never);
+      return await opts.planner.propose((req.body ?? {}) as never, usePlanQuota);
     } catch (e) {
       return plannerError(e, reply);
     }
@@ -235,9 +256,8 @@ export function buildApp(opts: AppOptions): FastifyInstance {
     if (!opts.planner) return reply.code(404).send({ error: 'disabled', message: 'Die Planung ist nicht eingerichtet (GEMINI_API_KEY fehlt).' });
     const b = req.body ?? {};
     if (typeof b.date !== 'string' || typeof b.reason !== 'string') return reply.code(400).send({ error: 'bad_request', message: 'Erwartet { plan, date, reason, remember? }.' });
-    if (!planAllowed()) return reply.code(429).send({ error: 'rate_limited', message: 'Zu viele Planungen in der letzten Stunde.' });
     try {
-      return await opts.planner.swap(b.plan as never, b.date, b.reason, b.remember === true);
+      return await opts.planner.swap(b.plan as never, b.date, b.reason, b.remember === true, usePlanQuota);
     } catch (e) {
       return plannerError(e, reply);
     }
@@ -351,9 +371,7 @@ export function buildApp(opts: AppOptions): FastifyInstance {
     if (!config.importToken) {
       return reply.code(503).send({ error: 'import_disabled', message: 'Import ist nicht konfiguriert (IMPORT_TOKEN fehlt).' });
     }
-    if (!tokenOk(req, config.importToken)) {
-      return reply.code(401).header('WWW-Authenticate', 'Bearer').send({ error: 'unauthorized', message: 'Token fehlt oder ist falsch.' });
-    }
+    if (!importAuthorized(req, reply)) return reply;
     const result = validatePlan(req.body);
     if (!result.ok) {
       return reply.code(422).send({ error: 'validation', message: formatIssues(result.issues), issues: result.issues });

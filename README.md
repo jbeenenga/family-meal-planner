@@ -178,7 +178,7 @@ server {
 
 ## Tokens
 
-- **IMPORT_TOKEN**: selbst erzeugen, lang und zufällig (`openssl rand -hex 32`). Wird als `Authorization: Bearer …` gesendet. Gilt für `POST /api/plans`, `POST /api/tandoor/sync`, `POST /api/tandoor/rebuild/:weekStart` und `POST /api/shopping/test-item`.
+- **IMPORT_TOKEN**: selbst erzeugen, lang und zufällig (`openssl rand -hex 32`). Wird als `Authorization: Bearer …` gesendet. Gilt für `POST /api/plans`, `POST /api/tandoor/sync`, `POST /api/tandoor/rebuild/:weekStart` und `POST /api/shopping/test-item`. Nach 10 falschen Tokens pro Minute und Adresse antworten diese Endpunkte eine Minute lang mit 429 (hinter nginx `TRUST_PROXY=true` setzen, sonst zählen alle Clients zusammen). Die Import-Seite merkt sich das Token nur, bis der Tab geschlossen wird.
 - **Tandoor-Token**: In Tandoor unter Einstellungen → API einen Token anlegen mit den Scopes `read`, `write` und `mealplan`. Nur `read` genügt für den Trockenlauf; zum Schreiben werden `write` und `mealplan` gebraucht.
 - **Home-Assistant-Token**: Im HA-Profil ein langlebiges Zugriffstoken erzeugen. Die Bring!-Integration muss in HA eingerichtet sein; die Liste wird als `todo`-Entität über `HA_TODO_ENTITY` angesprochen (Aktion `todo.add_item`).
 
