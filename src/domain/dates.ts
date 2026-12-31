@@ -34,11 +34,8 @@ export function weekStartOf(s: string): string {
 
 /** Heutiges Kalenderdatum in Europe/Berlin. */
 export function todayInBerlin(now: Date = new Date()): string {
-  const parts = new Intl.DateTimeFormat('en-CA', {
-    timeZone: TIME_ZONE,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).format(now);
-  return parts; // en-CA liefert YYYY-MM-DD
+  // Aus den Einzelteilen zusammensetzen: wie ein Locale das fertige Datum schreibt, unterscheidet sich je nach Browser
+  const p = new Intl.DateTimeFormat('en-US', { timeZone: TIME_ZONE, year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(now);
+  const part = (type: Intl.DateTimeFormatPartTypes) => p.find((x) => x.type === type)!.value;
+  return `${part('year')}-${part('month')}-${part('day')}`;
 }
