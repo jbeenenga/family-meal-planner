@@ -30,6 +30,8 @@ export interface Meal {
   date: string;
   mealType: 'lunch';
   eaters?: { adults: number; children: number };
+  /** Gewählte Kochzeit für diesen Tag; fehlt = egal */
+  maxMinutes?: number;
   recipe: RecipeFull | RecipeRef;
 }
 

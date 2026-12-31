@@ -11,7 +11,7 @@ export type Mix = 'known' | 'balanced' | 'new';
 export interface PlanRequest {
   weekStart: string;
   /** Nur Tage mit Essen; adults + children = Personen */
-  days: { date: string; adults: number; children: number }[];
+  days: { date: string; adults: number; children: number; maxMinutes?: number }[];
   wishes?: string;
   mix?: Mix;
 }
@@ -51,6 +51,7 @@ Regeln:
 - Keine Wiederholung innerhalb der Woche, keine Gerichte aus der Liste "Nicht noch einmal", nichts, was die letzten Wochen schon vorkam (außer ausdrücklich gewünscht).
 - Bekannte Rezepte nur über "reuseKey" (genau der key aus der Liste) wiederverwenden, ohne sie neu zu schreiben. Neue Rezepte vollständig angeben.
 - Neue Rezepte: realistische Mengen für die genannte Personenzahl (servings = Erwachsene + 0,5 × Kinder, mindestens 1), Einheiten kurz (g, kg, ml, l, EL, TL, Prise, Bund), Stückware ohne Einheit (unit null). Zutaten mit "step" (Nummer des Schritts ab 1, in dem sie gebraucht werden). Gesamtdauer in Minuten. Sichere Garzeiten bei Fleisch, Fisch und Ei.
+- Nennt ein Tag eine Höchstzeit, darf die Gesamtzeit (totalMinutes) des Gerichts an diesem Tag nicht darüber liegen, auch bei bekannten Rezepten.
 - "key": Slug aus a-z, 0-9 und Bindestrichen.`;
 
 const FORMAT = `Antwortformat:
@@ -70,6 +71,8 @@ const FORMAT = `Antwortformat:
   ]
 }
 Genau ein Eintrag je gewünschtem Tag. Entweder reuseKey oder recipe, nie beides.`;
+
+const timeLimit = (max: number | undefined) => (max ? `, höchstens ${max} Minuten Gesamtzeit` : '');
 
 const RATING_DE: Record<string, string> = { again: 'gern wieder', ok: 'geht so', never: 'nicht noch einmal' };
 
@@ -94,6 +97,8 @@ export class Planner {
       seen.add(d.date);
       const ok = (n: unknown) => Number.isInteger(n) && (n as number) >= 0 && (n as number) <= 30;
       if (!ok(d.adults) || !ok(d.children) || d.adults + d.children < 1) throw new PlannerError(`Personenzahl für ${d.date} ungültig.`);
+      const t: unknown = d.maxMinutes;
+      if (t != null && !(Number.isInteger(t) && (t as number) >= 5 && (t as number) <= 240)) throw new PlannerError(`Kochzeit für ${d.date} ungültig (5 bis 240 Minuten).`);
     }
     return {
       weekStart: req.weekStart,
@@ -133,7 +138,7 @@ export class Planner {
   async propose(input: PlanRequest): Promise<Proposal> {
     const req = this.validateRequest(input);
     const ctx = this.context();
-    const dayLines = req.days.map((d) => `- ${d.date}: ${d.adults} Erwachsene, ${d.children} Kinder`).join('\n');
+    const dayLines = req.days.map((d) => `- ${d.date}: ${d.adults} Erwachsene, ${d.children} Kinder${timeLimit(d.maxMinutes)}`).join('\n');
     const prompt = [
       `Plane die Mittagessen für die Woche ab ${req.weekStart} an diesen Tagen:\n${dayLines}`,
       this.mixText(req.mix ?? 'balanced', req.days.length),
@@ -159,9 +164,9 @@ export class Planner {
     const oldName = isRecipeRef(target.recipe) ? `Tandoor-Rezept ${target.recipe.tandoorRecipeId}` : target.recipe.name;
     const ctx = this.context(otherKeys);
     const eaters = target.eaters ?? { adults: 2, children: 2 };
-    const req: PlanRequest = { weekStart: v.plan.weekStart, days: [{ date, adults: eaters.adults, children: eaters.children }], wishes: '', mix: 'balanced' };
+    const req: PlanRequest = { weekStart: v.plan.weekStart, days: [{ date, adults: eaters.adults, children: eaters.children, maxMinutes: target.maxMinutes }], wishes: '', mix: 'balanced' };
     const prompt = [
-      `Ersetze das Mittagessen am ${date} (${eaters.adults} Erwachsene, ${eaters.children} Kinder). Bisheriges Gericht: "${oldName}". ${why ? `Grund für den Tausch: ${why}` : 'Schlage etwas anderes vor.'}`,
+      `Ersetze das Mittagessen am ${date} (${eaters.adults} Erwachsene, ${eaters.children} Kinder${timeLimit(target.maxMinutes)}). Bisheriges Gericht: "${oldName}". ${why ? `Grund für den Tausch: ${why}` : 'Schlage etwas anderes vor.'}`,
       `Diese Gerichte stehen in der Woche schon und dürfen nicht nochmal vorkommen: ${others.map((m) => (isRecipeRef(m.recipe) ? `Tandoor-Rezept ${m.recipe.tandoorRecipeId}` : m.recipe.name)).join('; ') || '(keine)'}. "${oldName}" nicht erneut vorschlagen.`,
       ctx.text,
       FORMAT,
@@ -219,7 +224,13 @@ export class Planner {
       } else throw bad(`${d.date}: weder reuseKey noch recipe angegeben.`);
       if (usedKeys.has(key)) throw bad(`${d.date}: "${key}" kommt in der Woche schon vor.`);
       usedKeys.add(key);
-      meals.push({ date: d.date, mealType: 'lunch', eaters, recipe });
+      if (d.maxMinutes && 'name' in recipe) {
+        // Nicht dem Modell vertrauen. Bekannte Rezepte ohne Zeitangabe bleiben erlaubt, neue müssen eine nennen.
+        if (typeof recipe.totalMinutes === 'number') {
+          if (recipe.totalMinutes > d.maxMinutes) throw bad(`${d.date}: "${recipe.name}" dauert ${recipe.totalMinutes} Minuten, erlaubt sind höchstens ${d.maxMinutes}.`);
+        } else if (!kr) throw bad(`${d.date}: "${recipe.name}" braucht "totalMinutes", erlaubt sind höchstens ${d.maxMinutes} Minuten.`);
+      }
+      meals.push({ date: d.date, mealType: 'lunch', eaters, ...(d.maxMinutes ? { maxMinutes: d.maxMinutes } : {}), recipe });
       info.push({ date: d.date, reused: !!kr, why: typeof mm.why === 'string' ? mm.why.slice(0, 300) : '', rating: kr?.rating ?? null, timesCooked: kr?.timesCooked ?? 0 });
     }
     let all: Meal[] = meals;

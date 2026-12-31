@@ -39,6 +39,7 @@
             "children": { "type": "integer", "minimum": 0, "maximum": 30 }
           }
         },
+        "maxMinutes": { "type": "integer", "minimum": 5, "maximum": 240, "description": "Beim Planen gewählte Kochzeit für diesen Tag in Minuten; gilt auch beim Tauschen" },
         "recipe": { "type": "object", "if": { "required": ["key"] }, "then": { "$ref": "#/$defs/recipeFull" }, "else": { "$ref": "#/$defs/recipeRef" } }
       }
     },

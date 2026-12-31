@@ -26,6 +26,7 @@ interface DayInput {
   on: boolean;
   adults: number;
   children: number;
+  maxMinutes: number | null;
 }
 
 async function call<T>(method: string, url: string, body?: unknown): Promise<{ ok: true; data: T } | { ok: false; message: string }> {
@@ -39,6 +40,19 @@ async function call<T>(method: string, url: string, body?: unknown): Promise<{ o
 }
 
 const PEOPLE_KEY = 'wochenplaner:planen:personen';
+/** Zuletzt gewählte Kochzeit je Wochentag, Index 0 = Montag */
+const TIME_KEY = 'wochenplaner:planen:kochzeit';
+/** „viel“ hat keine Obergrenze und ist der Standard */
+const TIME_OPTIONS = [{ minutes: 20, label: 'wenig (bis 20 Min.)' }, { minutes: 40, label: 'mittel (bis 40 Min.)' }];
+
+function savedTimes(): (number | null)[] {
+  try {
+    const v = JSON.parse(localStorage.getItem(TIME_KEY) ?? '[]') as unknown;
+    return Array.isArray(v) ? v.map((n) => (TIME_OPTIONS.some((o) => o.minutes === n) ? (n as number) : null)) : [];
+  } catch {
+    return [];
+  }
+}
 
 function Stepper({ label, value, onChange }: { label: string; value: number; onChange: (n: number) => void }) {
   return (
@@ -86,7 +100,7 @@ function MealCard(props: { plan: WeekPlan; info?: MealInfo; date: string; busy: 
       <h3 class="plan-card__name">{r ? r.name : `Tandoor-Rezept ${isRecipeRef(m.recipe) ? m.recipe.tandoorRecipeId : ''}`}</h3>
       <div class="chips">
         {r && <DietBadge diet={r.diet} />}
-        {r?.totalMinutes && <span class="badge">⏱ {r.totalMinutes} Min.</span>}
+        {r?.totalMinutes ? <span class="badge">⏱ {r.totalMinutes} Min.</span> : m.maxMinutes ? <span class="badge badge--warn">⏱ Zeit unbekannt</span> : null}
         {info && (info.reused ? (
           <span class="badge badge--veg">★ Bekannt{info.rating ? ` · ${RATING_LABEL[info.rating]?.icon ?? ''} ${RATING_LABEL[info.rating]?.label ?? ''}` : ''}{info.timesCooked ? ` · ${info.timesCooked}× gekocht` : ''}</span>
         ) : (
@@ -144,8 +158,10 @@ export function PlannerView({ today }: { today: string }) {
       return null;
     }
   })();
-  const mkDays = (ws: string): DayInput[] =>
-    Array.from({ length: 7 }, (_, i) => ({ date: addDays(ws, i), on: i < 5, adults: saved?.adults ?? 2, children: saved?.children ?? 2 }));
+  const mkDays = (ws: string): DayInput[] => {
+    const times = savedTimes();
+    return Array.from({ length: 7 }, (_, i) => ({ date: addDays(ws, i), on: i < 5, adults: saved?.adults ?? 2, children: saved?.children ?? 2, maxMinutes: times[i] ?? null }));
+  };
   const [days, setDays] = useState<DayInput[]>(() => mkDays(weekStart));
   const [wishes, setWishes] = useState('');
   const [mix, setMix] = useState<'known' | 'balanced' | 'new'>('balanced');
@@ -160,7 +176,7 @@ export function PlannerView({ today }: { today: string }) {
 
   const setWeek = (ws: string) => {
     setWeekStart(ws);
-    setDays((d) => mkDays(ws).map((n, i) => ({ ...n, on: d[i]!.on, adults: d[i]!.adults, children: d[i]!.children })));
+    setDays((d) => mkDays(ws).map((n, i) => ({ ...n, on: d[i]!.on, adults: d[i]!.adults, children: d[i]!.children, maxMinutes: d[i]!.maxMinutes })));
   };
   const patch = (i: number, p: Partial<DayInput>) => setDays((d) => d.map((x, j) => (j === i ? { ...x, ...p } : x)));
 
@@ -171,11 +187,13 @@ export function PlannerView({ today }: { today: string }) {
     if (chosen.some((d) => d.adults + d.children < 1)) return setError('An jedem gewählten Tag muss mindestens eine Person essen.');
     try {
       localStorage.setItem(PEOPLE_KEY, JSON.stringify({ adults: chosen[0]!.adults, children: chosen[0]!.children }));
+      const times = savedTimes();
+      localStorage.setItem(TIME_KEY, JSON.stringify(days.map((d, i) => (d.on ? d.maxMinutes : (times[i] ?? null)))));
     } catch {
       /* egal */
     }
     setBusy(true);
-    const r = await call<Proposal>('POST', '/api/planner/propose', { weekStart, days: chosen.map(({ date, adults, children }) => ({ date, adults, children })), wishes, mix });
+    const r = await call<Proposal>('POST', '/api/planner/propose', { weekStart, days: chosen.map(({ date, adults, children, maxMinutes }) => ({ date, adults, children, ...(maxMinutes ? { maxMinutes } : {}) })), wishes, mix });
     setBusy(false);
     if (r.ok) setProposal(r.data);
     else setError(r.message);
@@ -234,6 +252,12 @@ export function PlannerView({ today }: { today: string }) {
               <span class="plan-day__people">
                 <span>Erwachsene <Stepper label={`Erwachsene am ${weekdayName(d.date)}`} value={d.adults} onChange={(n) => patch(i, { adults: n })} /></span>
                 <span>Kinder <Stepper label={`Kinder am ${weekdayName(d.date)}`} value={d.children} onChange={(n) => patch(i, { children: n })} /></span>
+                <label class="plan-day__time">Kochzeit{' '}
+                  <select aria-label={`Kochzeit am ${weekdayName(d.date)}`} value={String(d.maxMinutes ?? '')} onChange={(e) => patch(i, { maxMinutes: Number((e.target as HTMLSelectElement).value) || null })}>
+                    {TIME_OPTIONS.map((o) => <option key={o.minutes} value={String(o.minutes)}>{o.label}</option>)}
+                    <option value="">viel (mehr Zeit)</option>
+                  </select>
+                </label>
               </span>
             ) : (
               <span class="muted">kein Essen</span>
