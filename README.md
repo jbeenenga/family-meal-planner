@@ -212,7 +212,7 @@ Das Volume bleibt erhalten, Daten gehen beim Neubau nicht verloren. Vor größer
 
 ### Fertiges Image statt lokalem Bauen
 
-Bei jedem Push auf `main` (und bei Tags `v*`) baut die CI nach grünen Tests ein Image und legt es in der GitHub Container Registry ab: `ghcr.io/jbeenenga/family-meal-planner` mit den Tags `latest`, `sha-<kurz>` und `v…`. Auf dem Server genügt dann die Compose-Datei, die `.env` und ein Update ohne Quellcode:
+Bei jedem Push auf `main` (und bei Tags `v*`) baut die CI nach grünen Tests ein Image und legt es für `linux/amd64` und `linux/arm64` (z. B. Raspberry Pi mit 64-Bit-System; 32-Bit wird nicht gebaut) in der GitHub Container Registry ab: `ghcr.io/jbeenenga/family-meal-planner` mit den Tags `latest`, `sha-<kurz>` und `v…`. Auf dem Server genügt dann die Compose-Datei, die `.env` und ein Update ohne Quellcode:
 
 ```sh
 docker compose -f docker-compose.ghcr.yml pull
