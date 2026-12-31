@@ -109,7 +109,7 @@ curl http://localhost:3000/health   # {"status":"ok"}
 | `HA_WRITE` | Probelauf-Schalter: `false` = nichts wird an Bring! gesendet |
 | `MCP_TOKEN` | Statischer Bearer-Token für `/mcp` (mind. 32 Zeichen). Leer = MCP aus |
 | `GEMINI_API_KEY`, `GEMINI_MODEL`, `GEMINI_ICON_MODEL`, `GEMINI_RPM`, `GEMINI_THINKING` | Planung im Dashboard (Standard `gemini-3.5-flash`), Termin-Icons mit dem kleineren `gemini-3.5-flash-lite`. `GEMINI_RPM` (Standard 5) begrenzt die Anfragen pro Minute und Modell, die App wartet dann selbst. Leer = Planung aus, siehe [docs/gemini-einrichten.md](docs/gemini-einrichten.md) |
-| `CALENDAR_ICAL_URLS`, `CALENDAR_REFRESH_MINUTES` | Geheime iCal-Adresse(n) des Google-Kalenders (mehrere durch Komma), Abrufintervall in Minuten (Standard 15). Leer = Kalender aus. Die Adresse ist ein Geheimnis |
+| `CALENDAR_ICAL_URLS`, `CALENDAR_BIRTHDAY_ICAL_URLS`, `CALENDAR_REFRESH_MINUTES` | Geheime iCal-Adresse(n) des Google-Kalenders (mehrere durch Komma), Abrufintervall in Minuten (Standard 15). Leer = Kalender aus. Die Adresse ist ein Geheimnis |
 | `DASHBOARD_PASSWORD`, `SESSION_DAYS` | Passwortschutz für das Dashboard (mindestens 8 Zeichen, sonst startet die App nicht). Leer = keine Anmeldung. Die Anmeldung gilt `SESSION_DAYS` Tage (Standard 180) und verlängert sich bei jeder Nutzung, das iPad fragt also nur einmal. Ein neues Passwort beendet alle Sitzungen |
 | `CALENDAR_ICONS` | `true` (Standard): Gemini wählt je Terminname einmalig ein Emoji (gesendet wird nur der Titel ohne den Teil vor dem Doppelpunkt, das Ergebnis wird gespeichert; kein passendes Emoji ergibt 📌 und wird nicht erneut gefragt). `false` = aus. Braucht `GEMINI_API_KEY` |
 | `IMMICH_ENABLED`, `IMMICH_URL`, `IMMICH_API_KEY` | Diashow aus Immich (Album oder Favoriten); Key nur mit Leserechten |
@@ -317,6 +317,16 @@ Die Seite „Überblick“ zeigt für jeden Tag das Essen und die Termine jeder 
 3. Unter „Einstellungen“ → „Kalender: Personen“ die Namen anlegen (mit Wunschfarbe).
 
 **Termine benennen:** `Name: Titel`, z. B. `Jonas: Zahnarzt`. Es erscheint in der Zeile von Jonas am jeweiligen Tag als „Zahnarzt“, die Uhrzeit kommt aus dem Termin und steht klein darüber (ganztägige Termine als „ganztägig“). Mehrere Personen: `Mia, Anna: Schwimmen` oder `Mia und Anna: Schwimmen`. Termine ohne bekannten Namen stehen in der Zeile „Familie“. Wiederkehrende, mehrtägige und verschobene Termine werden unterstützt, abgesagte nicht angezeigt.
+
+**Geburtstage:** Lege dafür einen eigenen Kalender an, trage die Geburtstage als jährlich wiederkehrende ganztägige Termine ein und setze dessen geheime iCal-Adresse als `CALENDAR_BIRTHDAY_ICAL_URLS` in die `.env` (mehrere durch Komma). Sie stehen im Überblick oben beim Wochentag. Jahre in Klammern sind optional:
+
+| Titel | Anzeige |
+|---|---|
+| `Klaus` | 🎂 Klaus |
+| `Klaus (1999)` oder `Klaus (*1999)` | 🎂 Klaus wird 28 (im Jahr 2027) |
+| `Klara (*1910 +2022)` | † Klara wäre 117 (im Jahr 2027) |
+
+Statt `+` geht auch `†`. Namen aus diesem Kalender werden nicht an Gemini gesendet. Ein Geburtstag am 29. Februar erscheint bei jährlicher Wiederholung nur in Schaltjahren.
 
 Der Abruf läuft alle 15 Minuten; fällt der Kalender aus, bleibt der letzte Stand sichtbar und ein Hinweis erscheint. Bei Bedarf unter „Einstellungen“ → „Kalender jetzt abrufen“.
 

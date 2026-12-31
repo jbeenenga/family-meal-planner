@@ -24,7 +24,32 @@ SUMMARY:Müllabfuhr
 END:VEVENT
 END:VCALENDAR
 `;
+// Eigene Adresse für den Geburtstagskalender
+const birthdays = `BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Test//DE
+BEGIN:VEVENT
+UID:g1@test
+DTSTART;VALUE=DATE:19990106
+DTEND;VALUE=DATE:19990107
+RRULE:FREQ=YEARLY
+SUMMARY:Klaus (*1999)
+END:VEVENT
+BEGIN:VEVENT
+UID:g2@test
+DTSTART;VALUE=DATE:19100108
+DTEND;VALUE=DATE:19100109
+RRULE:FREQ=YEARLY
+SUMMARY:Klara (*1910 +2022)
+END:VEVENT
+END:VCALENDAR
+`;
+
 createServer((req, res) => {
+  if (req.url === '/geburtstage.ics') {
+    res.setHeader('content-type', 'text/calendar');
+    return void res.end(birthdays);
+  }
   if (req.url !== '/geheim.ics') return void res.writeHead(404).end();
   res.setHeader('content-type', 'text/calendar');
   res.end(ics);
