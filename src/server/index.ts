@@ -81,7 +81,7 @@ const planner = llm ? new Planner(llm, service, settings) : undefined;
 
 // Gleiches Modell: derselbe Client, damit sich beide das Limit pro Minute teilen
 const iconLlm = config.geminiApiKey && config.calendarIcons ? (config.geminiIconModel === config.geminiModel ? llm : new GeminiClient({ apiKey: config.geminiApiKey, model: config.geminiIconModel, baseUrl: config.geminiBaseUrl || undefined, requestsPerMinute: config.geminiRpm, thinkingLevel: config.geminiThinking })) : undefined;
-const calendar = config.calendarUrls.length ? new CalendarService(settings, { urls: config.calendarUrls, iconLlm }) : undefined;
+const calendar = config.calendarUrls.length || config.calendarBirthdayUrls.length ? new CalendarService(settings, { urls: config.calendarUrls, birthdayUrls: config.calendarBirthdayUrls, iconLlm }) : undefined;
 
 const app = buildApp({ config, service, webRoot, tandoor, shopping, mcp, immich, planner, calendar, settings, logger: true });
 

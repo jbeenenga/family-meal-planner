@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { assign } from '../src/calendar/people.js';
 import { CalendarService } from '../src/calendar/service.js';
 import { expandIcs } from '../src/calendar/ics.js';
+import { birthdayOf, isMemorialOnly, memorialsOn } from '../src/calendar/birthdays.js';
 import { SettingsStore } from '../src/domain/settings.js';
 
 const ics = readFileSync(new URL('./fixtures/kalender.ics', import.meta.url), 'utf8');
@@ -183,5 +184,70 @@ describe('Zeitzonen', () => {
     const r = expandIcs(text, '2027-01-06', '2027-01-06');
     expect(r.find((e) => e.title === 'Zahnarzt')!.start).toBe('10:00');
     expect(r.find((e) => e.title === 'UTC-Termin')!.start).toBe('10:00');
+  });
+});
+
+describe('Geburtstage', () => {
+  const b = (title: string) => birthdayOf({ date: '2027-01-06', title });
+
+  it('liest Geburts- und Todesjahr aus dem Titel', () => {
+    expect(b('Klaus (1999)')).toEqual({ date: '2027-01-06', name: 'Klaus', age: 28, deceased: false });
+    expect(b('Klaus (*1999)')).toMatchObject({ name: 'Klaus', age: 28, deceased: false });
+    expect(b('Klara (*1910 +2022)')).toMatchObject({ name: 'Klara', age: 117, deceased: true });
+    expect(b('Klara (*1910, † 2022)')).toMatchObject({ name: 'Klara', age: 117, deceased: true });
+    expect(b('Klara (+2022)')).toMatchObject({ name: 'Klara', age: null, deceased: true });
+  });
+
+  it('Todestag aus dem vollen Datum, ab dem Jahr nach dem Tod', () => {
+    const entries = [{ title: 'Klara (*1910 +14.3.2022)' }, { title: 'Klara (*1910 +14.3.2022)' }, { title: 'Otto (*1920 +2001)' }];
+    expect(b(entries[0]!.title)).toMatchObject({ name: 'Klara', age: 117, deceased: true });
+    expect(memorialsOn(entries, ['2027-03-13', '2027-03-14'])).toEqual([{ date: '2027-03-14', name: 'Klara', age: null, deceased: true, memorial: true }]);
+    expect(memorialsOn(entries, ['2022-03-14'])).toEqual([]);
+  });
+
+  it('nur Todestag bekannt: Termin auf dem Todestag zählt nicht als Geburtstag', () => {
+    const only = (title: string, date: string) => isMemorialOnly({ title, date });
+    expect(only('Klara (+14.03.2022)', '2027-03-14')).toBe(true);
+    expect(only('Klara (+14.03.2022)', '2027-05-01')).toBe(false); // Termin am Geburtstag, Jahr unbekannt
+    expect(only('Klara (*1910 +14.03.2022)', '2027-03-14')).toBe(false); // am selben Tag geboren
+    expect(only('Klara (+2022)', '2027-03-14')).toBe(false);
+  });
+
+  it('ohne Jahr bleibt der Titel der Name', () => {
+    for (const t of ['Oma Erna', 'Klaus (Nachbar)', '(1999)', 'Klaus ()']) expect(b(t)).toMatchObject({ name: t, age: null, deceased: false });
+  });
+
+  const yearly = `BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Test//DE
+BEGIN:VEVENT
+UID:k@test
+DTSTART;VALUE=DATE:19990106
+DTEND;VALUE=DATE:19990107
+RRULE:FREQ=YEARLY
+SUMMARY:Klaus (*1999)
+END:VEVENT
+END:VCALENDAR
+`;
+
+  it('eigene Quelle: nicht bei den Terminen, nie ans Sprachmodell, auch beim Blättern ins nächste Jahr', async () => {
+    const prompts: string[] = [];
+    const svc = new CalendarService(
+      new SettingsStore(),
+      {
+        urls: [],
+        birthdayUrls: ['https://geheim.example/geb.ics'],
+        fetch: (async () => new Response(yearly)) as unknown as typeof fetch,
+        iconLlm: { model: 'fake', generateJson: async (r: { prompt: string }) => (prompts.push(r.prompt), {}) },
+      },
+      () => new Date('2027-01-04T08:00:00Z'),
+    );
+    await svc.refresh(true);
+    await svc.whenIconsDone();
+    expect(prompts).toEqual([]);
+    const w = svc.forWeek('2027-01-04');
+    expect(w.events).toEqual([]);
+    expect(w.birthdays).toEqual([{ date: '2027-01-06', name: 'Klaus', age: 28, deceased: false }]);
+    expect(svc.forWeek('2028-01-03').birthdays).toMatchObject([{ date: '2028-01-06', age: 29 }]);
   });
 });

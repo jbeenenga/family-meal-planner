@@ -19,12 +19,21 @@ interface CalEvent {
   persons: string[];
   icon?: string;
 }
+interface Birthday {
+  date: string;
+  name: string;
+  age: number | null;
+  deceased: boolean;
+  memorial?: boolean;
+}
 export interface WeekCalendar {
   enabled: boolean;
   fetchedAt: string | null;
   errors: string[];
   people: Person[];
   events: CalEvent[];
+  /** fehlt in älteren Offline-Ständen */
+  birthdays?: Birthday[];
 }
 
 const CACHE = 'wochenplaner:kalender:';
@@ -95,8 +104,21 @@ export function WeekOverview({ weekStart, today, plan }: { weekStart: string; to
               <td role="cell" class="wo__corner" />
               {days.map((d) => (
                 <th role="columnheader" scope="col" key={d} class={d === today ? 'wo__today' : d < today ? 'wo__past' : undefined} aria-current={d === today ? 'date' : undefined}>
-                  <span class="wo__dayname">{weekdayName(d).slice(0, 2)}</span>
-                  <span class="wo__daynum">{Number(d.slice(8))}.</span>
+                  <div class="wo__head">
+                    <span class="wo__date">
+                      <span class="wo__dayname">{weekdayName(d).slice(0, 2)}</span>
+                      <span class="wo__daynum">{Number(d.slice(8))}.</span>
+                    </span>
+                    <span class="wo__birthdays">
+                      {data?.birthdays?.filter((b) => b.date === d).map((b) => (
+                        <span key={`${b.name}${b.memorial ? '-todestag' : ''}`} class={`wo__birthday${b.deceased ? ' wo__birthday--deceased' : ''}`}>
+                          {b.memorial ? <span role="img" aria-label="Todestag">{'🕯\u00a0'}</span> : <span aria-hidden="true">{b.deceased ? '' : '🎂\u00a0'}</span>}
+                          {b.deceased && !b.memorial && '†\u00a0'}{b.name}
+                          {b.age !== null && <small> ({b.age}{'\u00a0'}{b.age === 1 ? 'Jahr' : 'Jahre'})</small>}
+                        </span>
+                      ))}
+                    </span>
+                  </div>
                 </th>
               ))}
             </tr>

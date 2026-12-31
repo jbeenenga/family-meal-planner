@@ -286,7 +286,7 @@ export function buildApp(opts: AppOptions): FastifyInstance {
 
   app.get<{ Params: { weekStart: string } }>('/api/calendar/:weekStart', async (req, reply) => {
     if (!parseDate(req.params.weekStart) || weekStartOf(req.params.weekStart) !== req.params.weekStart) return reply.code(400).send({ error: 'bad_date', message: 'weekStart muss ein Montag sein (YYYY-MM-DD).' });
-    if (!opts.calendar) return { enabled: false, fetchedAt: null, errors: [], people: [], events: [] };
+    if (!opts.calendar) return { enabled: false, fetchedAt: null, errors: [], people: [], events: [], birthdays: [] };
     return opts.calendar.forWeek(req.params.weekStart);
   });
   app.get('/api/calendar-people', async () => ({ enabled: !!opts.calendar, people: opts.calendar?.people() ?? [] }));
