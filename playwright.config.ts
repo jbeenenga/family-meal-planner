@@ -34,7 +34,7 @@ export default defineConfig({
       command: 'node --import tsx src/server/index.ts',
       url: `http://localhost:${LOGIN_PORT}/health`,
       reuseExistingServer: false,
-      env: { PORT: String(LOGIN_PORT), DATABASE_PATH: ':memory:', IMPORT_TOKEN: 'e2e-token', SEED_EXAMPLE: 'true', DASHBOARD_PASSWORD: 'e2e-passwort' },
+      env: { PORT: String(LOGIN_PORT), DATABASE_PATH: ':memory:', IMPORT_TOKEN: 'e2e-token', SEED_EXAMPLE: 'true', DASHBOARD_PASSWORD: 'e2e-passwort', DASHBOARD_VIEW_PASSWORD: 'e2e-ansehen' },
       timeout: 30_000,
     },
   ],

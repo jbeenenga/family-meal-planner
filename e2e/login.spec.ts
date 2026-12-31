@@ -26,3 +26,22 @@ test('Anmeldung: Passwortseite, falsches und richtiges Passwort, bleibt angemeld
   await page.reload();
   await expect(page.getByLabel('Passwort')).toBeVisible();
 });
+
+test('Nur-Lesen-Passwort: ansehen ja, ändern nein', async ({ page }) => {
+  await page.goto('/?heute=2027-01-06');
+  await page.getByLabel('Passwort').fill('e2e-ansehen');
+  await page.getByRole('button', { name: 'Anmelden' }).click();
+  await expect(page.getByText('Quesadillas').first()).toBeVisible();
+
+  await page.getByRole('button', { name: 'Menü' }).click();
+  await expect(page.getByRole('link', { name: /Überblick/ })).toBeVisible();
+  await expect(page.getByRole('link', { name: /Planen|Import/ })).toHaveCount(0);
+
+  await page.goto('/?heute=2027-01-06#/rezept/2027-01-06');
+  await expect(page.getByRole('heading', { name: 'Zutaten' })).toBeVisible();
+  await expect(page.getByTestId('feedback')).toHaveCount(0);
+
+  await page.goto('/?heute=2027-01-06#/einstellungen');
+  await expect(page.getByRole('group', { name: 'Darstellung' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Diashow' })).toHaveCount(0);
+});

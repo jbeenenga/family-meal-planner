@@ -10,8 +10,9 @@ const sha = (s: string) => createHash('sha256').update(s).digest();
  * Der Signaturschlüssel stammt aus dem Passwort, ein neues Passwort beendet also alle Sitzungen.
  * Die Sitzung verlängert sich bei Nutzung (gleitend).
  */
-export function makeAuth(password: string, days: number) {
-  const key = sha(`wochenplaner-session:${password}`);
+export function makeAuth(password: string, days: number, scope: 'session' | 'view' = 'session') {
+  // Der Bereich geht in den Schlüssel ein: ein Nur-Lesen-Cookie lässt sich nicht zum vollen umdeuten
+  const key = sha(`wochenplaner-${scope}:${password}`);
   const sign = (p: string) => createHmac('sha256', key).update(p).digest('base64url');
   const maxAge = Math.round(days * 86_400);
   return {

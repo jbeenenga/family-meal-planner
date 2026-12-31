@@ -24,6 +24,8 @@ export interface Config {
   geminiRpm: number;
   trustProxy: boolean;
   dashboardPassword: string;
+  /** Zweites Passwort: nur ansehen */
+  dashboardViewPassword: string;
   sessionDays: number;
   geminiThinking: string;
   geminiBaseUrl: string;
@@ -59,6 +61,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     geminiApiKey: env.GEMINI_API_KEY ?? '',
     geminiModel: env.GEMINI_MODEL ?? 'gemini-3.5-flash',
     dashboardPassword: env.DASHBOARD_PASSWORD ?? '',
+    dashboardViewPassword: env.DASHBOARD_VIEW_PASSWORD ?? '',
     sessionDays: Math.min(365, Math.max(1, Number(env.SESSION_DAYS) || 180)),
     trustProxy: env.TRUST_PROXY === 'true',
     geminiRpm: env.GEMINI_RPM === undefined || env.GEMINI_RPM === '' ? 5 : Math.max(0, Number(env.GEMINI_RPM) || 0),

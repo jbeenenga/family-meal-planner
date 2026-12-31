@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useContext, useEffect, useState } from 'preact/hooks';
+import { ReadOnly } from './login';
 import { isRecipeRef } from '../../src/domain/types';
 import type { ApiPlan } from './api';
 import { weekStartOf } from '../../src/domain/dates';
@@ -59,6 +60,7 @@ function Event({ e, color }: { e: CalEvent; color?: string }) {
 
 /** Überblick für die ganze Familie: je Tag das Essen und die Termine jeder Person. */
 export function WeekOverview({ weekStart, today, plan }: { weekStart: string; today: string; plan: ApiPlan | null }) {
+  const readOnly = useContext(ReadOnly);
   const [cal, setCal] = useState<{ data: WeekCalendar; offline: boolean } | null | undefined>(undefined);
   useEffect(() => {
     setCal(undefined);
@@ -148,7 +150,7 @@ export function WeekOverview({ weekStart, today, plan }: { weekStart: string; to
           </tbody>
         </table>
       </div>
-      {!plan && <p class="muted">Für diese Woche gibt es noch keinen Essensplan. <a href="#/planen">Jetzt planen</a></p>}
+      {!plan && <p class="muted">Für diese Woche gibt es noch keinen Essensplan. {!readOnly && <a href="#/planen">Jetzt planen</a>}</p>}
       <div class="muted wo__stamp">
         <h1 class="wo__range">{weekTitle(weekStart)}</h1>
         {weekStart !== weekStartOf(today) && <a class="wo__current" href="#/uebersicht">Zur aktuellen Woche</a>}

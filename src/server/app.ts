@@ -84,6 +84,17 @@ export function buildApp(opts: AppOptions): FastifyInstance {
 
   // Anmeldung: nur aktiv, wenn DASHBOARD_PASSWORD gesetzt ist
   const auth = config.dashboardPassword ? makeAuth(config.dashboardPassword, config.sessionDays) : null;
+  // Nur-Lesen-Zugang: ohne Hauptpasswort gibt es ihn nicht
+  const viewAuth = auth && config.dashboardViewPassword ? makeAuth(config.dashboardViewPassword, config.sessionDays, 'view') : null;
+  /** Gültige Sitzung aus dem Cookie, samt Rolle; sonst null */
+  const session = (req: FastifyRequest) => {
+    const cookie = readCookie(req.headers.cookie, SESSION_COOKIE);
+    for (const [a, readOnly] of [[auth, false], [viewAuth, true]] as const) {
+      const s = a?.verify(cookie);
+      if (a && s?.ok) return { issuer: a, readOnly, renew: s.renew };
+    }
+    return null;
+  };
   const loginTries = limiter(10);
   /** Routen mit eigenem Token (IMPORT_TOKEN) brauchen kein Cookie; ihre Handler prüfen das Token selbst */
   const OWN_TOKEN = [
@@ -99,21 +110,23 @@ export function buildApp(opts: AppOptions): FastifyInstance {
       const path = req.routeOptions.url ?? '';
       if (!path.startsWith('/api/') || path === '/api/login' || path === '/api/session' || path === '/api/logout') return;
       if (OWN_TOKEN.some(([m, re]) => m === req.method && re.test(path))) return;
-      const s = auth.verify(readCookie(req.headers.cookie, SESSION_COOKIE));
-      if (!s.ok) return reply.code(401).send({ error: 'login_required', message: 'Bitte anmelden.' });
-      if (s.renew) reply.header('set-cookie', cookieHeader(auth.issue(), auth.maxAge, secure(req)));
+      const s = session(req);
+      if (!s) return reply.code(401).send({ error: 'login_required', message: 'Bitte anmelden.' });
+      if (s.readOnly && req.method !== 'GET' && req.method !== 'HEAD') return reply.code(403).send({ error: 'read_only', message: 'Mit diesem Passwort kann man nur ansehen.' });
+      if (s.renew) reply.header('set-cookie', cookieHeader(s.issuer.issue(), s.issuer.maxAge, secure(req)));
     });
   }
-  app.get('/api/session', async (req) => ({
-    required: !!auth,
-    authenticated: !auth || auth.verify(readCookie(req.headers.cookie, SESSION_COOKIE)).ok,
-  }));
+  app.get('/api/session', async (req) => {
+    const s = session(req);
+    return { required: !!auth, authenticated: !auth || !!s, readOnly: s?.readOnly ?? false };
+  });
   app.post<{ Body: { password?: unknown } }>('/api/login', async (req, reply) => {
     if (!auth) return { ok: true };
     if (!loginTries(req.ip)) return reply.code(429).header('Retry-After', '60').send({ error: 'rate_limited', message: 'Zu viele Versuche, bitte eine Minute warten.' });
-    if (!auth.checkPassword(req.body?.password)) return reply.code(401).send({ error: 'bad_password', message: 'Das Passwort stimmt nicht.' });
-    reply.header('set-cookie', cookieHeader(auth.issue(), auth.maxAge, secure(req)));
-    return { ok: true };
+    const match = [auth, viewAuth].find((a) => a?.checkPassword(req.body?.password));
+    if (!match) return reply.code(401).send({ error: 'bad_password', message: 'Das Passwort stimmt nicht.' });
+    reply.header('set-cookie', cookieHeader(match.issue(), match.maxAge, secure(req)));
+    return { ok: true, readOnly: match === viewAuth };
   });
   app.post('/api/logout', async (req, reply) => {
     reply.header('set-cookie', cookieHeader('', 0, secure(req)));

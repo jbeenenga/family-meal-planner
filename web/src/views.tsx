@@ -1,7 +1,8 @@
 import { WeekNav } from './weeknav';
 import { useState } from 'preact/hooks';
 import { loadOverview, loadShoppingPreview, moveMeal, RATING_LABEL, saveMealState, sendPlan, sendToBring, type ApiPlan, type ImportOutcome, type Overview, type SendOutcome, type ShoppingPreview } from './api';
-import { useEffect } from 'preact/hooks';
+import { useContext, useEffect } from 'preact/hooks';
+import { ReadOnly } from './login';
 import { isRecipeRef, type Meal, type RecipeFull, type ShoppingItem } from '../../src/domain/types';
 import { addDays, formatAmount, longDate, useCheckSet, weekdayName, weekdayShort, weekTitle } from './util';
 
@@ -160,6 +161,7 @@ export function Home(props: { data: ApiPlan; today: string; prevWeek: string; ne
 }
 
 function MealFeedback({ data, date, onChanged }: { data: ApiPlan; date: string; onChanged: () => void }) {
+  const readOnly = useContext(ReadOnly);
   const st = data.state[`${date}|lunch`];
   const [note, setNote] = useState(st?.note ?? '');
   const [busy, setBusy] = useState(false);
@@ -184,6 +186,7 @@ function MealFeedback({ data, date, onChanged }: { data: ApiPlan; date: string; 
     } else setMsg(r.message ?? 'Verschieben fehlgeschlagen.');
   }
   const skipped = st?.status === 'skipped';
+  if (readOnly) return null;
 
   return (
     <section class="feedback" aria-labelledby="bewertung" data-testid="feedback">
@@ -387,6 +390,7 @@ function ShoppingHead({ data, prevWeek, nextWeek, isCurrent }: { data: ApiPlan; 
 }
 
 export function ShoppingView({ data, prevWeek, nextWeek, isCurrent }: { data: ApiPlan; prevWeek: string; nextWeek: string; isCurrent: boolean }) {
+  const readOnly = useContext(ReadOnly);
   const [tab, setTab] = useState<'buy' | 'pantry'>('buy');
   const [done, toggle] = useCheckSet(`wochenplaner:${data.weekStart}:shop`);
   const items = data.plan.shoppingList ?? [];
@@ -417,7 +421,7 @@ export function ShoppingView({ data, prevWeek, nextWeek, isCurrent }: { data: Ap
   return (
     <section class="shopping">
       <ShoppingHead data={data} prevWeek={prevWeek} nextWeek={nextWeek} isCurrent={isCurrent} />
-      <BringPanel weekStart={data.weekStart} />
+      {!readOnly && <BringPanel weekStart={data.weekStart} />}
       <div class="tabs" role="tablist">
         <button role="tab" aria-selected={tab === 'buy'} class="tab" onClick={() => setTab('buy')}>
           Kaufen <span class="tab__count">{open} offen</span>

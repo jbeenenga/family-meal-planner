@@ -335,4 +335,5 @@ Mit `DASHBOARD_PASSWORD` in der `.env` ist das Dashboard geschützt: Alle `/api/
 - **Nicht betroffen:** `/health`, die Oberfläche selbst (HTML/JS, enthält keine Daten), `/mcp` (eigenes `MCP_TOKEN`) sowie Plan-Import, Tandoor-Abgleich und Bring!-Test mit `IMPORT_TOKEN`. Ein `IMPORT_TOKEN` öffnet keine anderen Endpunkte.
 - **Hinter nginx:** `TRUST_PROXY=true` setzen, damit `Secure` und die Adresse des Clients stimmen. Nur über HTTPS ausliefern, sonst läuft das Passwort unverschlüsselt.
 - **Passwort ändern:** `.env` anpassen, `docker compose up -d --force-recreate`. Alle Geräte müssen sich neu anmelden.
-- **Grenzen:** Es gibt keine Benutzer und keine Rollen, wer das Passwort kennt, darf alles. Für Zugriff aus dem Internet zusätzlich VPN oder nginx-Zugriffsbeschränkung nutzen.
+- **Nur ansehen:** Mit `DASHBOARD_VIEW_PASSWORD` (z. B. für Kinder; mindestens 8 Zeichen, anders als das Hauptpasswort) lassen sich Woche, Rezepte, Überblick, Einkaufsliste und Diashow ansehen. Bewerten, Verschieben, Planen, Import, Bring!-Versand und Einstellungen lehnt der Server ab (403), die Oberfläche blendet sie aus. Abhaken und Hell/Dunkel bleiben möglich, weil sie nur auf dem Gerät gespeichert werden.
+- **Grenzen:** Es gibt keine Benutzerkonten, nur diese zwei Passwörter. Für Zugriff aus dem Internet zusätzlich VPN oder nginx-Zugriffsbeschränkung nutzen.

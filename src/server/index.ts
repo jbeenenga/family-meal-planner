@@ -32,6 +32,11 @@ if (config.dashboardPassword && config.dashboardPassword.length < 8) {
   console.error('DASHBOARD_PASSWORD ist zu kurz (mindestens 8 Zeichen). Start abgebrochen.');
   process.exit(1);
 }
+const view = config.dashboardViewPassword;
+if (view && (!config.dashboardPassword || view.length < 8 || view === config.dashboardPassword)) {
+  console.error('DASHBOARD_VIEW_PASSWORD braucht ein DASHBOARD_PASSWORD, mindestens 8 Zeichen und muss davon abweichen. Start abgebrochen.');
+  process.exit(1);
+}
 
 let tandoor: { sync: TandoorSync; baseUrl: string; write: boolean; port?: TandoorPort } | undefined;
 if (config.tandoorEnabled) {

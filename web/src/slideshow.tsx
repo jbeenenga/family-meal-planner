@@ -1,5 +1,6 @@
 import type { ComponentChildren } from 'preact';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useContext, useEffect, useRef, useState } from 'preact/hooks';
+import { ReadOnly } from './login';
 import { PreferencesPanel } from './planner';
 import { CalendarSettings } from './week';
 import { applyTheme, storedTheme, type Theme } from './theme';
@@ -158,6 +159,7 @@ function ThemeSettings() {
 }
 
 export function SettingsView() {
+  const readOnly = useContext(ReadOnly);
   const [info, setInfo] = useState<SlideshowInfo | null | undefined>(undefined);
   const [msg, setMsg] = useState('');
   // undefined = lädt noch, null = Abruf fehlgeschlagen
@@ -179,6 +181,7 @@ export function SettingsView() {
       {content}
     </div>
   );
+  if (readOnly) return shell(<p class="muted">Alles Weitere lässt sich nur mit dem Hauptpasswort ändern.</p>);
   if (info === undefined) return shell(<p class="loading" role="status">Lade Einstellungen …</p>);
   if (!info) return shell(<p class="note">Einstellungen konnten nicht geladen werden (Server nicht erreichbar?).</p>);
   const s = info.settings;
