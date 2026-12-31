@@ -36,7 +36,7 @@ flowchart LR
     PLAN -->|Planungsanfrage| GEMINI
     API -->|Rezepte, Essensplan,<br/>Kochprotokoll| TANDOOR
     API -->|Einkaufsartikel| HA --> BRING
-    API -->|Favoriten, Vorschaubilder| IMMICH
+    API -->|Album oder Favoriten, Vorschaubilder| IMMICH
     API -->|Termine abrufen, alle 15 Min.| GCAL
     CLAUDE -->|Plan einspielen, lesen| MCP --> API
 ```
@@ -51,7 +51,7 @@ flowchart LR
 | **Tandoor** | Quelle für Rezepte: Die App legt Rezepte an (Schlagwort `Wochenplan`), trägt den Essensplan ein und schreibt Bewertungen als Kochprotokoll. |
 | **Home Assistant → Bring!** | Die Einkaufsliste geht nach Vorschau und Auswahl über die Home-Assistant-Aktion `todo.add_item` an Bring!. Nie automatisch, nie doppelt. |
 | **Google Kalender** | Termine der Familie: „Jonas: Zahnarzt“ erscheint in der Überblick-Seite in der Zeile von Jonas unter dem Tag, direkt unter dem Essen. Abruf über die geheime iCal-Adresse, alle 15 Minuten. |
-| **Immich** | Liefert Favoriten für die Diashow, die nach einigen Minuten ohne Bedienung startet (zeitgesteuert einstellbar). Der API-Key bleibt im Server. |
+| **Immich** | Liefert Fotos (Album oder Favoriten) für die Diashow, die nach einigen Minuten ohne Bedienung startet (zeitgesteuert einstellbar). Der API-Key bleibt im Server. |
 | **MCP-Server `/mcp` + Claude (optional)** | Alternativer Planungsweg: Claude (mit dem Skill `familien-wochenplan`) liest bekannte Rezepte samt Bewertung und spielt Pläne ein. Aus, solange `MCP_TOKEN` leer ist. |
 
 Jede Anbindung (Tandoor, Home Assistant, Immich, Gemini, MCP) ist einzeln über die `.env` abschaltbar; die App läuft auch dann weiter.
@@ -112,7 +112,7 @@ curl http://localhost:3000/health   # {"status":"ok"}
 | `CALENDAR_ICAL_URLS`, `CALENDAR_REFRESH_MINUTES` | Geheime iCal-Adresse(n) des Google-Kalenders (mehrere durch Komma), Abrufintervall in Minuten (Standard 15). Leer = Kalender aus. Die Adresse ist ein Geheimnis |
 | `DASHBOARD_PASSWORD`, `SESSION_DAYS` | Passwortschutz für das Dashboard (mindestens 8 Zeichen, sonst startet die App nicht). Leer = keine Anmeldung. Die Anmeldung gilt `SESSION_DAYS` Tage (Standard 180) und verlängert sich bei jeder Nutzung, das iPad fragt also nur einmal. Ein neues Passwort beendet alle Sitzungen |
 | `CALENDAR_ICONS` | `true` (Standard): Gemini wählt je Terminname einmalig ein Emoji (gesendet wird nur der Titel ohne den Teil vor dem Doppelpunkt, das Ergebnis wird gespeichert; kein passendes Emoji ergibt 📌 und wird nicht erneut gefragt). `false` = aus. Braucht `GEMINI_API_KEY` |
-| `IMMICH_ENABLED`, `IMMICH_URL`, `IMMICH_API_KEY` | Diashow aus Immich (Favoriten); Key nur mit Leserechten |
+| `IMMICH_ENABLED`, `IMMICH_URL`, `IMMICH_API_KEY` | Diashow aus Immich (Album oder Favoriten); Key nur mit Leserechten |
 
 Die `.env` gehört nie ins Repository.
 
@@ -295,7 +295,7 @@ Playwright einmalig: `npx playwright install chromium webkit` (unter Linux zusä
 | `/mcp` | MCP-Server für Claude (Werkzeuge: `get_plan_schema`, `save_week_plan`, `get_week_plan`, `get_recent_meals`, `get_known_recipes`, `search_recipes`) | Bearer (`MCP_TOKEN`) |
 | `PUT /api/plans/:weekStart/meals/:date/state`, `POST …/move`, `GET /api/overview`, `GET /api/known-recipes` | Bewertung, Notiz, Verschieben, Auswertung | – (Heimnetz) |
 | `GET /api/planner`, `POST /api/planner/propose`, `…/swap`, `…/accept`, `/api/preferences` | Planung per Gemini, Vorlieben | – (Heimnetz, 20 Planungen/Stunde) |
-| `GET/PUT /api/slideshow`, `GET /api/slideshow/images`, `/asset/:id` | Diashow-Einstellungen und Bilder aus Immich | – (Heimnetz) |
+| `GET/PUT /api/slideshow`, `GET /api/slideshow/albums`, `GET /api/slideshow/images`, `/asset/:id` | Diashow-Einstellungen und Bilder aus Immich | – (Heimnetz) |
 
 Ein Import ist idempotent: Dieselbe Woche ersetzt die vorhandene, die alte Fassung bleibt als Version erhalten. Plan-Format und Skill-Anbindung: [docs/skill-anbindung.md](docs/skill-anbindung.md).
 
@@ -303,9 +303,9 @@ Ein Import ist idempotent: Dieselbe Woche ersetzt die vorhandene, die alte Fassu
 
 ## Diashow aus Immich (Phase 6)
 
-Nach einer einstellbaren Wartezeit ohne Bedienung (Standard 2 Minuten) zeigt das Dashboard die **Favoriten** aus Immich. Ein Tipp beendet die Show. Wochentage und Uhrzeitfenster (Europe/Berlin) sowie Wartezeit und Sekunden je Bild stellst du unter „Einstellungen“ ein. Im Kochmodus und bei laufenden Timern startet sie nicht.
+Nach einer einstellbaren Wartezeit ohne Bedienung (Standard 2 Minuten) zeigt das Dashboard Fotos aus Immich: die **Favoriten** oder ein **Album**, wählbar unter „Einstellungen“ → „Bilder aus“. Mit einem geteilten Album können mehrere Personen die Bilder auswählen; dazu in Immich das Album mit dem Benutzer teilen, dem der API-Key gehört. Ein Tipp beendet die Show. Wochentage und Uhrzeitfenster (Europe/Berlin) sowie Wartezeit und Sekunden je Bild stellst du unter „Einstellungen“ ein. Im Kochmodus und bei laufenden Timern startet sie nicht.
 
-In der `.env`: `IMMICH_ENABLED=true`, `IMMICH_URL=https://immich.example.com` und `IMMICH_API_KEY=…`. Der Key braucht nur Leserechte (`asset.read`, `asset.view`). Er bleibt im Server; die Bilder (Vorschaugröße) laufen über `/api/slideshow/asset/:id`.
+In der `.env`: `IMMICH_ENABLED=true`, `IMMICH_URL=https://immich.example.com` und `IMMICH_API_KEY=…`. Der Key braucht nur Leserechte (`asset.read`, `asset.view`, für Alben zusätzlich `album.read`). Änderungen an einem Album kommen nach spätestens zehn Minuten an, an den Favoriten nach einer Stunde. Der Key bleibt im Server; die Bilder (Vorschaugröße) laufen über `/api/slideshow/asset/:id`.
 
 ## Wochenüberblick mit Terminen (Phase 8)
 

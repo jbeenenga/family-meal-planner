@@ -154,6 +154,23 @@ test('Diashow: startet nach Inaktivität, Tippen beendet sie, Zeitplan sperrt si
   }
 });
 
+test('Diashow: Album in den Einstellungen wählen, die Show zeigt dessen Bilder', async ({ page }) => {
+  await page.request.put('/api/slideshow', { data: { enabled: false, idleSeconds: 3, days: [1, 2, 3, 4, 5, 6, 7], from: '00:00', to: '00:00' } });
+  try {
+    await page.goto('/?heute=2027-01-06#/einstellungen');
+    const source = page.getByLabel('Bilder aus');
+    await source.selectOption({ label: 'Album: Familienfotos (1)' });
+    await expect(page.getByTestId('settings')).toContainText('Gespeichert.');
+    await page.reload();
+    await expect(source.locator('option:checked')).toHaveText('Album: Familienfotos (1)');
+    await page.request.put('/api/slideshow', { data: { enabled: true } });
+    await page.goto('/?heute=2027-01-06');
+    await expect(page.getByTestId('slideshow').locator('.slideshow__img')).toHaveAttribute('src', /44444444-/, { timeout: 10_000 });
+  } finally {
+    await page.request.put('/api/slideshow', { data: { enabled: false, albumId: '' } });
+  }
+});
+
 test('Diashow: Hochkantbild wird ganz angezeigt (verkleinert, nicht beschnitten)', async ({ page }, info) => {
   await page.request.put('/api/slideshow', { data: { enabled: true, idleSeconds: 3, secondsPerImage: 30, days: [1, 2, 3, 4, 5, 6, 7], from: '00:00', to: '00:00' } });
   try {

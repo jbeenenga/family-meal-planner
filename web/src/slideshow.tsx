@@ -29,9 +29,15 @@ export async function saveSlideshow(patch: Partial<SlideshowSettings>): Promise<
   }
 }
 
+interface Album {
+  id: string;
+  name: string;
+  count: number;
+}
+
 const ACTIVITY = ['pointerdown', 'keydown', 'touchstart', 'wheel', 'scroll'] as const;
 
-/** Zeigt nach Inaktivität Favoriten aus Immich; ein Tipp beendet die Show. */
+/** Zeigt nach Inaktivität Bilder aus Immich (Album oder Favoriten); ein Tipp beendet die Show. */
 export function Slideshow({ blocked }: { blocked: boolean }) {
   const [info, setInfo] = useState<SlideshowInfo | null>(null);
   const [ids, setIds] = useState<string[] | null>(null);
@@ -132,9 +138,18 @@ const DAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
 export function SettingsView() {
   const [info, setInfo] = useState<SlideshowInfo | null | undefined>(undefined);
   const [msg, setMsg] = useState('');
+  // undefined = lädt noch, null = Abruf fehlgeschlagen
+  const [albums, setAlbums] = useState<Album[] | null | undefined>(undefined);
   useEffect(() => {
     void loadSlideshow().then(setInfo);
   }, []);
+  useEffect(() => {
+    if (!info?.available) return;
+    void fetch('/api/slideshow/albums')
+      .then((r) => (r.ok ? (r.json() as Promise<{ albums: Album[] }>) : null))
+      .then((r) => setAlbums(r?.albums ?? null))
+      .catch(() => setAlbums(null));
+  }, [info?.available]);
   if (info === undefined) return <p class="loading" role="status">Lade Einstellungen …</p>;
   if (!info) return <p class="note">Einstellungen konnten nicht geladen werden (Server nicht erreichbar?).</p>;
   const s = info.settings;
@@ -152,8 +167,19 @@ export function SettingsView() {
       <section class="feedback">
         <h2>Diashow</h2>
         {!info.available && <p class="note">Immich ist nicht angebunden (IMMICH_ENABLED, IMMICH_URL und IMMICH_API_KEY in der .env). Die Einstellungen gelten, sobald es verbunden ist.</p>}
-        <label class="check"><input type="checkbox" checked={s.enabled} onChange={() => update({ enabled: !s.enabled })} /><span class="check__text">Diashow mit Favoriten aus Immich anzeigen</span></label>
+        <label class="check"><input type="checkbox" checked={s.enabled} onChange={() => update({ enabled: !s.enabled })} /><span class="check__text">Diashow mit Fotos aus Immich anzeigen</span></label>
         <div class="settings__grid">
+          {info.available && (
+            <label>Bilder aus
+              <select value={s.albumId} onChange={(e) => update({ albumId: (e.target as HTMLSelectElement).value })}>
+                <option value="" selected={!s.albumId}>Favoriten</option>
+                {s.albumId && !albums?.some((a) => a.id === s.albumId) && (
+                  <option value={s.albumId} selected>{albums === undefined ? 'Lade Album …' : 'Gewähltes Album (nicht gefunden)'}</option>
+                )}
+                {albums?.map((a) => <option key={a.id} value={a.id} selected={a.id === s.albumId}>Album: {a.name} ({a.count})</option>)}
+              </select>
+            </label>
+          )}
           <label>Start nach
             <select value={s.idleSeconds} onChange={(e) => update({ idleSeconds: Number((e.target as HTMLSelectElement).value) })}>
               {[...new Set([60, 120, 180, 300, 600, 900, s.idleSeconds])].sort((a, b) => a - b).map((v) => <option key={v} value={v}>{v < 60 ? `${v} Sek.` : `${v / 60} Min.`}</option>)}
@@ -167,6 +193,7 @@ export function SettingsView() {
           <label>Von <input type="time" value={s.from} onChange={(e) => update({ from: (e.target as HTMLInputElement).value })} /></label>
           <label>Bis <input type="time" value={s.to} onChange={(e) => update({ to: (e.target as HTMLInputElement).value })} /></label>
         </div>
+        {albums === null && <p class="note">Die Alben konnten nicht geladen werden. Ist Immich erreichbar, und darf der API-Key Alben lesen (album.read)?</p>}
         <div class="rating" role="group" aria-label="Wochentage">
           {DAYS.map((n, i) => (
             <button key={n} class={`btn${s.days.includes(i + 1) ? ' is-on' : ''}`} aria-pressed={s.days.includes(i + 1)} onClick={() => toggleDay(i + 1)}>{n}</button>

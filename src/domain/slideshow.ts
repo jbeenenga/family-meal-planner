@@ -10,6 +10,8 @@ export interface SlideshowSettings {
   /** Uhrzeitfenster "HH:MM" (Europe/Berlin); von > bis = über Mitternacht */
   from: string;
   to: string;
+  /** Immich-Album als Bildquelle; leer = Favoriten */
+  albumId: string;
 }
 
 export const DEFAULT_SLIDESHOW: SlideshowSettings = {
@@ -19,9 +21,11 @@ export const DEFAULT_SLIDESHOW: SlideshowSettings = {
   days: [1, 2, 3, 4, 5, 6, 7],
   from: '06:00',
   to: '22:00',
+  albumId: '',
 };
 
 const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
+const ALBUM_ID = /^([0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12})?$/i;
 
 /** Prüft und begrenzt Eingaben; Unbrauchbares fällt auf den bisherigen Wert zurück. */
 export function normalizeSlideshow(input: unknown, base: SlideshowSettings = DEFAULT_SLIDESHOW): SlideshowSettings {
@@ -35,6 +39,7 @@ export function normalizeSlideshow(input: unknown, base: SlideshowSettings = DEF
     days,
     from: typeof i.from === 'string' && HHMM.test(i.from) ? i.from : base.from,
     to: typeof i.to === 'string' && HHMM.test(i.to) ? i.to : base.to,
+    albumId: typeof i.albumId === 'string' && ALBUM_ID.test(i.albumId) ? i.albumId : base.albumId,
   };
 }
 

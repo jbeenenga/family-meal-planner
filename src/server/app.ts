@@ -289,10 +289,20 @@ export function buildApp(opts: AppOptions): FastifyInstance {
   app.get('/api/slideshow', async () => ({ available: !!opts.immich, settings: settings.slideshow() }));
   app.put('/api/slideshow', async (req) => ({ available: !!opts.immich, settings: settings.setSlideshow(req.body) }));
 
+  app.get('/api/slideshow/albums', async (_req, reply) => {
+    if (!opts.immich) return reply.code(404).send({ error: 'disabled', message: 'Immich ist nicht angebunden.' });
+    try {
+      return { albums: await opts.immich.albums() };
+    } catch (e) {
+      return reply.code(502).send({ error: 'immich_error', message: e instanceof Error ? e.message : 'Fehler' });
+    }
+  });
+
   app.get('/api/slideshow/images', async (_req, reply) => {
     if (!opts.immich) return reply.code(404).send({ error: 'disabled', message: 'Immich ist nicht angebunden.' });
     try {
-      const ids = [...(await opts.immich.favoriteIds())];
+      const { albumId } = settings.slideshow();
+      const ids = [...(await (albumId ? opts.immich.albumImageIds(albumId) : opts.immich.favoriteIds()))];
       for (let i = ids.length - 1; i > 0; i--) {
         const j = Math.floor(Math.random() * (i + 1));
         [ids[i], ids[j]] = [ids[j]!, ids[i]!];
