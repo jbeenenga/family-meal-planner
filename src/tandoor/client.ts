@@ -91,7 +91,7 @@ export class TandoorClient implements TandoorPort {
     return fromTandoorRecipe(t);
   }
 
-  async ensureMealPlanEntry(e: { recipeId: number; recipeName: string; date: string; servings: number }): Promise<{ id: number }> {
+  async ensureMealPlanEntry(e: { recipeId: number; recipeName: string; date: string; servings: number }): Promise<{ id: number; created: boolean }> {
     const mealType = await this.resolveMealType();
     const mealTypeId = mealType.id;
     const existing = items(
@@ -100,7 +100,7 @@ export class TandoorClient implements TandoorPort {
         `/api/meal-plan/?from_date=${e.date}&to_date=${e.date}&meal_type=${mealTypeId}`,
       ),
     ).find((m) => (typeof m.recipe === 'number' ? m.recipe : m.recipe?.id) === e.recipeId);
-    if (existing) return { id: existing.id };
+    if (existing) return { id: existing.id, created: false };
     const created = await this.req<{ id: number }>('POST', '/api/meal-plan/', {
       recipe: e.recipeId,
       title: '',
@@ -110,7 +110,7 @@ export class TandoorClient implements TandoorPort {
       // Tandoor 2.7.12 verlangt im verschachtelten Mahlzeitentyp auch den Namen (am Live-System bestätigt)
       meal_type: { id: mealType.id, name: mealType.name },
     });
-    return { id: created.id };
+    return { id: created.id, created: true };
   }
 
   private async resolveMealType(): Promise<{ id: number; name: string }> {

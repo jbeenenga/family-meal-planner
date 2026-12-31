@@ -8,8 +8,8 @@ export interface TandoorPort {
   createRecipe(recipe: RecipeFull): Promise<{ id: number }>;
   /** Lädt ein Rezept aus Tandoor (für Gerichte, die nur eine tandoorRecipeId enthalten). */
   getRecipe(id: number): Promise<RecipeFull>;
-  /** Trägt das Gericht in den Essensplan ein. Gibt es den Eintrag schon, wird er zurückgegeben. */
-  ensureMealPlanEntry(entry: { recipeId: number; recipeName: string; date: string; servings: number }): Promise<{ id: number }>;
+  /** Trägt das Gericht in den Essensplan ein. Gibt es den Eintrag schon, wird er zurückgegeben (created = false). */
+  ensureMealPlanEntry(entry: { recipeId: number; recipeName: string; date: string; servings: number }): Promise<{ id: number; created: boolean }>;
   /** Hat die App dieses Rezept angelegt (Schlagwort Wochenplan + Kennung)? Nur solche darf sie wieder löschen. */
   isOwnRecipe(id: number): Promise<boolean>;
   /** Löscht ein Rezept. Bereits gelöschtes gilt als Erfolg. */

@@ -40,11 +40,11 @@ export class MockTandoor implements TandoorPort {
     this.check();
     const k = `${e.recipeId}|${e.date}`;
     const existing = this.mealPlan.get(k);
-    if (existing) return { id: existing };
+    if (existing) return { id: existing, created: false };
     this.calls.push(`mealplan:${k}`);
     const id = this.nextId++;
     this.mealPlan.set(k, id);
-    return { id };
+    return { id, created: true };
   }
 
   cookLogs = new Map<number, { recipeId: number; rating: number; comment: string }>();

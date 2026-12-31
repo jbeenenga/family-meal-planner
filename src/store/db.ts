@@ -86,6 +86,16 @@ const MIGRATIONS: string[] = [
     created_at TEXT NOT NULL
   );
   `,
+  // Essensplan-Einträge, die die App selbst in Tandoor angelegt hat; nur diese darf sie wieder entfernen
+  `
+  CREATE TABLE tandoor_mealplan_own (
+    mealplan_id INTEGER PRIMARY KEY,
+    week_start TEXT NOT NULL,
+    date TEXT NOT NULL,
+    recipe_id INTEGER NOT NULL,
+    stale INTEGER NOT NULL DEFAULT 0
+  );
+  `,
 ];
 
 export function openDb(path: string): Db {

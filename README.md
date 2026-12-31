@@ -99,7 +99,7 @@ curl http://localhost:3000/health   # {"status":"ok"}
 | `TANDOOR_ENABLED` | Tandoor-Anbindung ein/aus |
 | `TANDOOR_URL` | Interne Adresse der Tandoor-Instanz |
 | `TANDOOR_TOKEN` | API-Token von Tandoor |
-| `TANDOOR_MEALPLAN_ENABLED` | Gerichte auch in den Tandoor-Essensplan eintragen |
+| `TANDOOR_MEALPLAN_ENABLED` | Gerichte auch in den Tandoor-Essensplan eintragen. Verschobene oder ersetzte Gerichte werden dort wieder ausgetragen, von Hand angelegte Einträge bleiben |
 | `TANDOOR_MEAL_TYPE` | Name des Mahlzeitentyps in Tandoor (Standard `Mittagessen`) |
 | `TANDOOR_WRITE` | Trockenlauf-Schalter: `false` = Tandoor wird nur gelesen |
 | `HA_ENABLED` | Home-Assistant-/Bring!-Anbindung ein/aus |
