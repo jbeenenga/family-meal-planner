@@ -33,6 +33,10 @@ export interface Config {
   calendarRefreshMinutes: number;
   /** Gemini wählt je Terminnamen einmalig ein Emoji (benötigt GEMINI_API_KEY) */
   calendarIcons: boolean;
+  /** Müllabfuhr: Name des Providers (siehe src/waste/providers.ts) */
+  wasteProvider: string;
+  /** Adresse des Abfuhrkalenders; leer = aus */
+  wasteUrl: string;
   immichEnabled: boolean;
   immichUrl: string;
   immichApiKey: string;
@@ -70,6 +74,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     calendarBirthdayUrls: (env.CALENDAR_BIRTHDAY_ICAL_URLS ?? '').split(',').map((s) => s.trim()).filter(Boolean),
     calendarRefreshMinutes: Math.max(5, Number(env.CALENDAR_REFRESH_MINUTES ?? 15) || 15),
     calendarIcons: bool(env.CALENDAR_ICONS, true),
+    wasteProvider: (env.WASTE_PROVIDER ?? '').trim().toLowerCase() || 'ical',
+    wasteUrl: (env.WASTE_URL ?? '').trim(),
     immichEnabled: bool(env.IMMICH_ENABLED),
     immichUrl: env.IMMICH_URL ?? '',
     immichApiKey: env.IMMICH_API_KEY ?? '',

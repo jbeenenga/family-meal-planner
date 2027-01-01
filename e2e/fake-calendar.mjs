@@ -45,7 +45,23 @@ END:VEVENT
 END:VCALENDAR
 `;
 
+const waste = `BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Test//DE
+BEGIN:VEVENT
+UID:m1@test
+DTSTART;VALUE=DATE:20270105
+DTEND;VALUE=DATE:20270106
+SUMMARY:Bioabfall
+END:VEVENT
+END:VCALENDAR
+`;
+
 createServer((req, res) => {
+  if (req.url === '/abfuhr.ics') {
+    res.setHeader('content-type', 'text/calendar');
+    return void res.end(waste);
+  }
   if (req.url === '/geburtstage.ics') {
     res.setHeader('content-type', 'text/calendar');
     return void res.end(birthdays);

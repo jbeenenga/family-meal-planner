@@ -15,6 +15,7 @@ import { SettingsStore } from '../domain/settings.js';
 import type { ImmichClient } from '../immich/client.js';
 import { Planner, PlannerError } from '../planner/planner.js';
 import type { CalendarService } from '../calendar/service.js';
+import type { WasteService } from '../waste/service.js';
 import { cookieHeader, makeAuth, readCookie, SESSION_COOKIE } from './auth.js';
 import { limiter } from './limiter.js';
 
@@ -28,6 +29,8 @@ export interface AppOptions {
   settings?: SettingsStore;
   /** Kalenderanzeige (Google-Kalender per iCal); fehlt sie, ist sie aus */
   calendar?: CalendarService;
+  /** Abfuhrtermine der Müllabfuhr; erscheinen bei den Terminen der Familie */
+  waste?: WasteService;
   /** Planung per Sprachmodell; fehlt sie, ist sie aus */
   planner?: Planner;
   /** Immich für die Diashow; fehlt er, ist sie nicht verfügbar */
@@ -286,24 +289,29 @@ export function buildApp(opts: AppOptions): FastifyInstance {
 
   app.get<{ Params: { weekStart: string } }>('/api/calendar/:weekStart', async (req, reply) => {
     if (!parseDate(req.params.weekStart) || weekStartOf(req.params.weekStart) !== req.params.weekStart) return reply.code(400).send({ error: 'bad_date', message: 'weekStart muss ein Montag sein (YYYY-MM-DD).' });
-    if (!opts.calendar) return { enabled: false, fetchedAt: null, errors: [], people: [], events: [], birthdays: [] };
-    return opts.calendar.forWeek(req.params.weekStart);
+    const cal = opts.calendar?.forWeek(req.params.weekStart) ?? { enabled: false, fetchedAt: null, errors: [], people: [], events: [], birthdays: [] };
+    if (!opts.waste) return cal;
+    const waste = opts.waste.forWeek(req.params.weekStart);
+    // Ganztägiges zuerst je Tag, die Tonnen ganz oben
+    const events = [...waste.events, ...cal.events].sort((a, b) => a.date.localeCompare(b.date));
+    return { ...cal, errors: [...cal.errors, ...waste.errors], events };
   });
-  app.get('/api/calendar-people', async () => ({ enabled: !!opts.calendar, people: opts.calendar?.people() ?? [] }));
+  app.get('/api/calendar-people', async () => ({ enabled: !!opts.calendar, waste: !!opts.waste, people: opts.calendar?.people() ?? [] }));
   app.put<{ Body: { people?: unknown } }>('/api/calendar-people', async (req, reply) => {
     if (!opts.calendar) return reply.code(404).send({ error: 'disabled', message: 'Der Kalender ist nicht eingerichtet (CALENDAR_ICAL_URLS fehlt).' });
-    return { enabled: true, people: opts.calendar.setPeople(req.body?.people) };
+    return { enabled: true, waste: !!opts.waste, people: opts.calendar.setPeople(req.body?.people) };
   });
   let lastManualRefresh = 0;
   app.post('/api/calendar/refresh', async (_req, reply) => {
-    if (!opts.calendar) return reply.code(404).send({ error: 'disabled', message: 'Der Kalender ist nicht eingerichtet (CALENDAR_ICAL_URLS fehlt).' });
-    // Missbrauchsschutz: häufige Klicks lösen keinen neuen Abruf der Google-Adresse aus
+    const { calendar, waste } = opts;
+    if (!calendar && !waste) return reply.code(404).send({ error: 'disabled', message: 'Der Kalender ist nicht eingerichtet (CALENDAR_ICAL_URLS fehlt).' });
+    // Missbrauchsschutz: häufige Klicks lösen keinen neuen Abruf der fremden Adressen aus
     if (Date.now() - lastManualRefresh > 10_000) {
       lastManualRefresh = Date.now();
-      await opts.calendar.refresh(true);
+      await Promise.all([calendar?.refresh(true), waste?.refresh(true)]);
     }
     // Auf neue Icons höchstens kurz warten; sie erscheinen sonst beim nächsten Laden
-    await Promise.race([opts.calendar.whenIconsDone(), new Promise((r) => setTimeout(r, 8000).unref())]);
+    if (calendar) await Promise.race([calendar.whenIconsDone(), new Promise((r) => setTimeout(r, 8000).unref())]);
     return { ok: true };
   });
 

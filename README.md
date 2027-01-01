@@ -331,6 +331,26 @@ Statt `+` geht auch `†`. Namen aus diesem Kalender werden nicht an Gemini gese
 
 Der Abruf läuft alle 15 Minuten; fällt der Kalender aus, bleibt der letzte Stand sichtbar und ein Hinweis erscheint. Bei Bedarf unter „Einstellungen“ → „Kalender jetzt abrufen“.
 
+## Abfuhrtermine der Müllabfuhr
+
+Der Überblick zeigt in der Zeile „Familie“, welche Tonne an welchem Tag abgeholt wird, mit Symbol und Tonnenfarbe. Ein Google-Kalender ist dafür nicht nötig.
+
+In der `.env` (danach `docker compose up -d`):
+
+```
+WASTE_PROVIDER=awg-bassum
+WASTE_URL=https://www.awg-bassum.de/abfuhrkalender.html?year=2027&city=…&street=…&slug=…&ical=1
+```
+
+| `WASTE_PROVIDER` | `WASTE_URL` |
+|---|---|
+| `awg-bassum` | iCal-Link des Abfuhrkalenders von der AWG-Seite für die eigene Straße. Das Jahr im Link wird automatisch ersetzt. |
+| `ical` (Standard) | Beliebige iCal-Adresse eines Entsorgers. `{year}` im Link wird durch das Jahr ersetzt. |
+
+Abgerufen wird einmal im Monat, ab November zusätzlich das Folgejahr. Ist es noch nicht veröffentlicht, wird alle 12 Stunden erneut gefragt. Bei einem Fehler bleibt der letzte Stand sichtbar. Sofort neu laden: „Einstellungen“ → „Kalender jetzt abrufen“. Die Adresse verrät den Wohnort und gehört nur in die `.env`; die Termine werden nicht an Gemini gesendet.
+
+**Weiteres Entsorgungsunternehmen anschließen:** Wenn `ical` nicht reicht, in `src/waste/providers.ts` einen Provider ergänzen, der für ein Jahr die Abholtermine (`date`, `title`) liefert.
+
 ### Bedienung und Überblick
 
 Es gibt keine Titelleiste: Die Navigation liegt in einem Burger-Menü hinter dem schwebenden ☰-Knopf oben links. Auf „Woche“, „Überblick“ und „Einkauf“ wechselt man die Woche mit ‹ und › am linken und rechten Rand oder durch Wischen. Im Überblick steht der Wochenbereich klein unter der Tabelle. Hell, Dunkel oder Automatisch stellt man unter „Einstellungen“ ein. Ohne Verbindung zum Server erscheint unten links „Offline · letzter Stand“. Im Überblick ist die Essensspalte schmal gehalten. Ein Termin mit mehreren Namen („Jonas, Sarah: Elternabend“) erscheint bei jeder genannten Person.

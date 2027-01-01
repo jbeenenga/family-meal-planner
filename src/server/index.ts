@@ -15,6 +15,8 @@ import { SettingsStore } from '../domain/settings.js';
 import { GeminiClient } from '../llm/gemini.js';
 import { Planner } from '../planner/planner.js';
 import { CalendarService } from '../calendar/service.js';
+import { createWasteProvider, WASTE_PROVIDERS } from '../waste/providers.js';
+import { WasteService } from '../waste/service.js';
 
 const config = loadConfig();
 const db = openDb(config.databasePath);
@@ -83,7 +85,22 @@ const planner = llm ? new Planner(llm, service, settings) : undefined;
 const iconLlm = config.geminiApiKey && config.calendarIcons ? (config.geminiIconModel === config.geminiModel ? llm : new GeminiClient({ apiKey: config.geminiApiKey, model: config.geminiIconModel, baseUrl: config.geminiBaseUrl || undefined, requestsPerMinute: config.geminiRpm, thinkingLevel: config.geminiThinking })) : undefined;
 const calendar = config.calendarUrls.length || config.calendarBirthdayUrls.length ? new CalendarService(settings, { urls: config.calendarUrls, birthdayUrls: config.calendarBirthdayUrls, iconLlm }) : undefined;
 
-const app = buildApp({ config, service, webRoot, tandoor, shopping, mcp, immich, planner, calendar, settings, logger: true });
+let waste: WasteService | undefined;
+if (config.wasteUrl) {
+  const provider = createWasteProvider(config.wasteProvider, { url: config.wasteUrl });
+  if (!provider) console.error(`WASTE_PROVIDER „${config.wasteProvider}“ ist unbekannt (möglich: ${WASTE_PROVIDERS.join(', ')}). Abfuhrtermine bleiben aus.`);
+  else waste = new WasteService(settings, provider);
+}
+
+const app = buildApp({ config, service, webRoot, tandoor, shopping, mcp, immich, planner, calendar, waste, settings, logger: true });
+
+// Abfuhrtermine: der Dienst lädt nur monatlich neu; der häufigere Takt holt Fehlschläge und das neue Jahr nach
+if (waste) {
+  const w = waste;
+  const sync = () => void w.refresh().catch(() => undefined);
+  setInterval(sync, 12 * 60 * 60 * 1000).unref();
+  setTimeout(sync, 2000).unref();
+}
 
 // Kalender regelmäßig abrufen (Standard alle 15 Minuten); bei Fehlern bleibt der letzte Stand sichtbar
 if (calendar) {
