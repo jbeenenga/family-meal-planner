@@ -3,7 +3,9 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { adjustShoppingList } from '../src/domain/adjust.js';
 import { PlanService } from '../src/domain/planService.js';
 import { deriveShoppingList } from '../src/domain/shoppingList.js';
+import { SettingsStore } from '../src/domain/settings.js';
 import type { RecipeFull, WeekPlan } from '../src/domain/types.js';
+import { Planner } from '../src/planner/planner.js';
 import { openDb, type Db } from '../src/store/db.js';
 import { MockTandoor } from '../src/tandoor/mock.js';
 import { TandoorSync } from '../src/tandoor/sync.js';
@@ -114,5 +116,38 @@ describe('Personen ändern', () => {
     expect(tandoor.mealPlan.size).toBe(7);
     expect(tandoor.calls.map((c) => c.split(':')[0])).toEqual(['delete-mealplan', 'mealplan']);
     expect(sync.status()).toMatchObject({ synced: 7, failed: 0 });
+  });
+});
+
+describe('Einkaufsliste beim Planen und Tauschen', () => {
+  const day = (date: string, adults: number) => ({ date, adults, children: 0 });
+  const answer = (...meals: unknown[]) => ({ model: 'fake', generateJson: async () => ({ meals }) });
+  const planner = (llm: ReturnType<typeof answer>) => new Planner(llm, plans, new SettingsStore());
+
+  it('rechnet wiederverwendete Rezepte auf die Personen des Tages um', async () => {
+    // Rezept "b" ist mit 3 Portionen und 200 g bekannt
+    const p = await planner(answer({ date: '2027-01-11', reuseKey: 'b' })).propose({ weekStart: '2027-01-11', days: [day('2027-01-11', 6)] });
+    expect((p.plan.meals[0]!.recipe as RecipeFull).ingredients[0]!.amount).toBe(400);
+    expect(p.plan.shoppingList).toMatchObject([{ name: 'Möhren', quantity: '400 g' }]);
+  });
+
+  it('nimmt Tandoor-Verweise passend zu den Personen mit auf, auch beim Tauschen eines anderen Tages', async () => {
+    db.prepare('INSERT INTO recipe_cache (tandoor_id, recipe_json, fetched_at) VALUES (?,?,?)').run(7, JSON.stringify(recipe('t', [{ name: 'Reis', amount: 150, unit: 'g' }])), '');
+    const base = plan();
+    base.meals[0] = { date: D, mealType: 'lunch', eaters: { adults: 6, children: 0 }, recipe: { tandoorRecipeId: 7 } };
+    const fresh = recipe('neu', [{ name: 'Lauch', amount: 2 }]);
+    const p = await planner(answer({ date: '2027-01-05', recipe: fresh })).swap(base, '2027-01-05', '');
+    expect(Object.fromEntries(p.plan.shoppingList!.map((i) => [i.name, i.quantity]))).toMatchObject({ Reis: '300 g' });
+  });
+
+  it('Bewertung bleibt, wenn beim Tauschen nur die Mengen eines anderen Gerichts umgerechnet werden', async () => {
+    const base = plan();
+    base.meals[0]!.eaters = { adults: 6, children: 0 };
+    plans.import(base);
+    plans.setState(W, D, 'lunch', { rating: 'again' });
+    const p = await planner(answer({ date: '2027-01-05', recipe: recipe('neu', [{ name: 'Lauch', amount: 2 }]) })).swap(base, '2027-01-05', '');
+    plans.import(p.plan);
+    expect(plans.get(W)!.state[`${D}|lunch`]!.rating).toBe('again');
+    expect((plans.get(W)!.plan.meals[0]!.recipe as RecipeFull).ingredients[0]!.amount).toBe(600);
   });
 });

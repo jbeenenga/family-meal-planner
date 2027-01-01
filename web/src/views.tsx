@@ -3,6 +3,7 @@ import { useState } from 'preact/hooks';
 import { deleteMeal, loadOverview, loadShoppingPreview, moveMeal, saveEaters, RATING_LABEL, saveMealState, sendPlan, sendToBring, type ApiPlan, type ImportOutcome, type Overview, type SendOutcome, type ShoppingPreview } from './api';
 import { useEffect } from 'preact/hooks';
 import { isRecipeRef, type Meal, type RecipeFull, type ShoppingItem } from '../../src/domain/types';
+import { forEaters } from '../../src/domain/adjust';
 import { Stepper } from './stepper';
 import { weekStartOf } from '../../src/domain/dates';
 import { addDays, formatAmount, longDate, useCheckSet, useToday, weekdayName, weekdayShort, weekTitle } from './util';
@@ -39,7 +40,9 @@ function eatersText(m: Meal): string | null {
 
 export function recipeOf(m: Meal, data?: ApiPlan): RecipeFull | null {
   if (!isRecipeRef(m.recipe)) return m.recipe;
-  return data?.refRecipes?.[m.recipe.tandoorRecipeId] ?? null;
+  const copy = data?.refRecipes?.[m.recipe.tandoorRecipeId];
+  // Die Kopie aus Tandoor hat eigene Portionen: für die Anzeige auf die Personen des Tages umrechnen
+  return copy ? forEaters(copy, m.eaters) : null;
 }
 
 export function tandoorUrl(data: ApiPlan, m: Meal): string | null {
@@ -244,11 +247,7 @@ function MealPlanning({ data, date, meal, onChanged }: { data: ApiPlan; date: st
             <span>Erwachsene <Stepper label="Erwachsene" value={eaters.adults} onChange={(adults) => setEaters({ ...eaters, adults })} /></span>
             <span>Kinder <Stepper label="Kinder" value={eaters.children} onChange={(children) => setEaters({ ...eaters, children })} /></span>
           </div>
-          <p class="muted">
-            {isRecipeRef(meal.recipe)
-              ? 'Dieses Gericht verweist auf ein Tandoor-Rezept: Geändert wird nur die Personenzahl, Mengen und Einkaufsliste bleiben.'
-              : 'Zutatenmengen und Einkaufsliste werden angepasst. Mengen, die im Text der Zubereitung stehen, und schon an Bring! Gesendetes bleiben unverändert.'}
-          </p>
+          <p class="muted">Zutatenmengen und Einkaufsliste werden angepasst. Mengen, die im Text der Zubereitung stehen, und schon an Bring! Gesendetes bleiben unverändert.</p>
           <div class="actions">
             <button class="btn btn--primary" disabled={busy || eaters.adults + eaters.children < 1} onClick={savePeople}>Übernehmen</button>
             <button class="btn" disabled={busy} onClick={() => setPanel(null)}>Abbrechen</button>

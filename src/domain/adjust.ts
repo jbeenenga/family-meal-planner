@@ -1,5 +1,5 @@
 import { deriveShoppingList } from './shoppingList.js';
-import type { Meal, RecipeFull, ShoppingItem } from './types.js';
+import { isRecipeRef, type Meal, type RecipeFull, type ShoppingItem } from './types.js';
 
 export type Eaters = NonNullable<Meal['eaters']>;
 
@@ -23,6 +23,30 @@ export function scaleRecipe(r: RecipeFull, factor: number): RecipeFull {
       ...(i.amountMax != null ? { amountMax: roundAmount(i.amountMax * factor) } : {}),
     })),
   };
+}
+
+/** Mengen passend zu den Personen des Tages; ohne Angabe gilt das Rezept, wie es ist. */
+export const forEaters = (r: RecipeFull, e: Meal['eaters']): RecipeFull => (e ? scaleRecipe(r, portions(e) / r.servings) : r);
+
+/**
+ * Die Rezepte, aus denen die Einkaufsliste entsteht. Volle Rezepte zählen mit ihren gespeicherten Mengen.
+ * Tandoor-Verweise zählen mit ihrer Rezeptkopie, umgerechnet auf die Personen; ohne Kopie sind ihre Zutaten unbekannt.
+ */
+export function shoppingRecipes(meals: Meal[], cached: (tandoorId: number) => RecipeFull | null | undefined): RecipeFull[] {
+  return meals.flatMap((m) => {
+    if (!isRecipeRef(m.recipe)) return [m.recipe];
+    const r = cached(m.recipe.tandoorRecipeId);
+    return r ? [forEaters(r, m.eaters)] : [];
+  });
+}
+
+/** Dasselbe Gericht, auch wenn sich nur Mengen und Portionen unterscheiden. */
+export function sameDish(a: Meal['recipe'], b: Meal['recipe']): boolean {
+  const shape = (r: Meal['recipe']) =>
+    isRecipeRef(r)
+      ? `${r.tandoorRecipeId}`
+      : JSON.stringify([r.key, r.name, r.steps, r.ingredients.map((i) => [i.name, i.unit ?? null])]);
+  return shape(a) === shape(b);
 }
 
 const QUANTITY = /^(\d+(?:,\d+)?)(?: (.+))?$/;
