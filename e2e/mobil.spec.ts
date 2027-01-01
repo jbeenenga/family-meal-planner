@@ -46,3 +46,28 @@ test('Handy: Timer verdeckt die Knöpfe im Kochmodus nicht', async ({ page }) =>
   expect(next.y + next.height).toBeLessThanOrEqual(chip.y);
   expect(await overflow(page)).toBeLessThanOrEqual(0);
 });
+
+test.describe('Handy quer', () => {
+  test.use({ viewport: { width: 844, height: 390 } });
+
+  test('Timer verdecken die Navigation im Kochmodus nicht', async ({ page }) => {
+    await page.goto(`${HEUTE}#/kochen/2027-01-06`);
+    const timer = page.getByRole('button', { name: /Timer 6 min/ });
+    const dock = page.locator('.timerdock');
+    // mehrere Timer dürfen sich bei wenig Höhe nicht übereinander stapeln
+    for (let n = 1; n <= 3; n++) {
+      await timer.click();
+      await expect(page.locator('.timerchip')).toHaveCount(n);
+      for (const y of [0, 10_000]) {
+        await page.evaluate((top) => scrollTo(0, top), y);
+        const d = (await dock.boundingBox())!;
+        for (const name of ['‹ Zurück', 'Weiter ›']) {
+          const b = (await page.getByRole('button', { name }).boundingBox())!;
+          expect(b.y, `${name}, ${n} Timer`).toBeGreaterThanOrEqual(0);
+          expect(b.y + b.height, `${name}, ${n} Timer`).toBeLessThanOrEqual(d.y);
+        }
+      }
+    }
+    expect(await overflow(page)).toBeLessThanOrEqual(0);
+  });
+});
