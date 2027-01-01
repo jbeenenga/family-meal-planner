@@ -255,6 +255,8 @@ test('Überblick: Essen und Termine je Person, Namen in den Einstellungen', asyn
   // Termin ohne Namen: Spalte „Familie“
   await expect(wo.locator('tbody tr').last()).toContainText('Müllabfuhr');
   await expect(wo.locator('tbody')).toContainText('Familie');
+  // Abfuhrtermin der Müllabfuhr steht bei der Familie
+  await expect(wo.locator('tbody')).toContainText('Bioabfall');
   // Geburtstage oben beim Wochentag, mit Alter
   await expect(wo.locator('thead th.wo__today')).toContainText('Klaus (28 Jahre)');
   await expect(wo.locator('thead')).toContainText('† Klara (117 Jahre)');

@@ -18,6 +18,8 @@ interface CalEvent {
   title: string;
   persons: string[];
   icon?: string;
+  /** feste Farbe, z. B. die der Mülltonne */
+  color?: string;
 }
 interface Birthday {
   date: string;
@@ -59,7 +61,7 @@ async function loadCalendar(weekStart: string): Promise<{ data: WeekCalendar; of
 
 function Event({ e, color }: { e: CalEvent; color?: string }) {
   return (
-    <li class="evt" style={color ? { borderLeftColor: color } : undefined}>
+    <li class="evt" style={color || e.color ? { borderLeftColor: color ?? e.color } : undefined}>
       {e.start ? <small class="evt__time">{e.start}</small> : e.allDay ? <small class="evt__time">ganztägig</small> : null}
       <span class="evt__title">{e.icon && <span class="evt__icon" aria-hidden="true">{e.icon} </span>}{e.title}</span>
     </li>
@@ -221,8 +223,15 @@ export function WeekOverview({ weekStart, today, plan }: { weekStart: string; to
   );
 }
 
+interface CalendarInfo {
+  enabled: boolean;
+  /** Abfuhrtermine eingerichtet */
+  waste?: boolean;
+  people: Person[];
+}
+
 export function CalendarSettings() {
-  const [info, setInfo] = useState<{ enabled: boolean; people: Person[] } | null | undefined>(undefined);
+  const [info, setInfo] = useState<CalendarInfo | null | undefined>(undefined);
   const [name, setName] = useState('');
   const [msg, setMsg] = useState('');
   useEffect(() => {
@@ -234,7 +243,7 @@ export function CalendarSettings() {
     try {
       const r = await fetch('/api/calendar-people', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ people }) });
       if (!r.ok) throw new Error();
-      setInfo((await r.json()) as { enabled: boolean; people: Person[] });
+      setInfo((await r.json()) as CalendarInfo);
       setMsg('Gespeichert.');
     } catch {
       setMsg('Konnte nicht gespeichert werden.');
@@ -266,7 +275,7 @@ export function CalendarSettings() {
       </label>
       <div class="actions">
         <button class="btn" disabled={!name.trim()} onClick={() => { void save([...people, { name: name.trim(), color: '' }]); setName(''); }}>Hinzufügen</button>
-        {info.enabled && <button class="btn" onClick={refresh}>Kalender jetzt abrufen</button>}
+        {(info.enabled || info.waste) && <button class="btn" onClick={refresh}>Kalender jetzt abrufen</button>}
       </div>
       <p class="muted" role="status">{msg}</p>
     </section>

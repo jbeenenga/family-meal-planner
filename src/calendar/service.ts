@@ -1,5 +1,6 @@
 import type { SettingsStore } from '../domain/settings.js';
 import { addDays, todayInBerlin } from '../domain/dates.js';
+import { fetchErrorText, MAX_BYTES, readText } from './download.js';
 import { expandIcs, type CalEvent } from './ics.js';
 import { birthdayOf, isMemorialOnly, memorialsOn, type Birthday } from './birthdays.js';
 import type { LlmPort } from '../llm/port.js';
@@ -47,24 +48,6 @@ export const iconTitle = (title: string) => title.replace(/^[^:\n]{1,40}:\s+/, '
 export const iconKey = (title: string) => title.trim().toLowerCase().replace(/\s+/g, ' ');
 /** Genau ein Emoji, nichts sonst */
 export const isEmoji = (s: unknown): s is string => typeof s === 'string' && s.length <= 14 && /^\p{Extended_Pictographic}(\uFE0F|\u200D\p{Extended_Pictographic}|\p{Emoji_Modifier})*$/u.test(s);
-
-const MAX_BYTES = 20 * 1024 * 1024;
-
-class TooLarge extends Error {}
-
-/** Wie res.text(), bricht aber ab, sobald mehr als `max` Bytes ankommen (auch ohne Content-Length). */
-async function readText(res: Response, max: number): Promise<string> {
-  const decoder = new TextDecoder();
-  let size = 0;
-  let text = '';
-  // Der Abbruch per throw beendet den Stream und damit den Download
-  for await (const chunk of res.body ?? []) {
-    size += chunk.byteLength;
-    if (size > max) throw new TooLarge();
-    text += decoder.decode(chunk, { stream: true });
-  }
-  return text + decoder.decode();
-}
 
 export class CalendarService {
   private readonly doFetch: typeof fetch;
@@ -133,9 +116,7 @@ export class CalendarService {
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         next[id] = { fetchedAt: this.now().toISOString(), events: expandIcs(await readText(res, this.o.maxBytes ?? MAX_BYTES), from, to), error: null };
       } catch (e) {
-        // Fehlertext ohne Adresse: sie enthält das Geheimnis
-        const why = e instanceof Error && /^HTTP \d+$/.test(e.message) ? e.message : e instanceof Error && e.name === 'TimeoutError' ? 'Zeitüberschreitung' : e instanceof TooLarge ? 'zu groß' : 'nicht lesbar oder nicht erreichbar';
-        next[id] = { fetchedAt: prev?.fetchedAt ?? null, events: prev?.events ?? [], error: `${label}: ${why}` };
+        next[id] = { fetchedAt: prev?.fetchedAt ?? null, events: prev?.events ?? [], error: `${label}: ${fetchErrorText(e)}` };
       }
     }
     this.settings.setJson(KEY, next);
