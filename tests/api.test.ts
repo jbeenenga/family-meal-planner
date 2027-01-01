@@ -156,7 +156,7 @@ describe('API: Bewertung und Übersicht', () => {
     expect(bad.statusCode).toBe(400);
     const none = await app.inject({ method: 'PUT', url: '/api/plans/2027-01-04/meals/2027-03-01/state', payload: { rating: 'ok' } });
     expect(none.statusCode).toBe(404);
-    const taken = await app.inject({ method: 'POST', url: `/api/plans/2027-01-04/meals/${d}/move`, payload: { toDate: '2027-01-07' } });
+    const taken = await app.inject({ method: 'POST', url: `/api/plans/2027-01-04/meals/${d}/move`, payload: { toDate: '2027-01-12' } });
     expect(taken.statusCode).toBe(409);
     const known = await app.inject('/api/known-recipes?minRating=again');
     expect(known.json().recipes).toHaveLength(1);

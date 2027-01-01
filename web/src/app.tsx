@@ -7,7 +7,7 @@ import { WeekOverview } from './week';
 import { SettingsView, Slideshow } from './slideshow';
 import { Home, ImportView, RecipeView, ShoppingView, EmptyWeek, ErrorView, OverviewView } from './views';
 import { addDays, useToday } from './util';
-import { weekStartOf } from '../../src/domain/dates';
+import { parseDate, weekStartOf } from '../../src/domain/dates';
 import { dismissTimer, formatRemaining, useTimers } from './timers';
 
 function useHash(): string {
@@ -39,7 +39,9 @@ export function App() {
   const parts = hash.replace(/^#\/?/, '').split('/');
   const route = parts[0] || 'heute';
   const explicitWeek = route === 'woche' || route === 'uebersicht' || route === 'einkauf' ? parts[1] : undefined;
-  const weekStart = explicitWeek ?? weekStartOf(today);
+  // Rezept und Kochmodus gehören zur Woche ihres Datums, nicht immer zur laufenden
+  const mealDate = (route === 'rezept' || route === 'kochen') && parseDate(parts[1] ?? '') ? parts[1] : undefined;
+  const weekStart = explicitWeek ?? weekStartOf(mealDate ?? today);
 
   const reload = useCallback(() => {
     void loadWeek(weekStart).then(setResult);

@@ -46,6 +46,27 @@ export class TandoorSync {
     return run;
   }
 
+  /** Geänderte Portionen: den eigenen Essensplan-Eintrag neu anlegen. Von Hand angelegte bleiben, wie sie sind. */
+  updateServings(weekStart: string, date: string, mealType: string): Promise<MealSyncResult[]> {
+    const run = this.queue.then(async () => {
+      const slot = [weekStart, date, mealType] as const;
+      const own = this.db
+        .prepare('SELECT mealplan_id FROM tandoor_mealplan_own WHERE week_start=? AND date=? AND recipe_id=?')
+        .get(weekStart, date, this.recipeIdOf(slot)) as { mealplan_id: number } | undefined;
+      if (own && this.opts.write && this.opts.mealPlan) {
+        try {
+          await this.deleteEntry(own.mealplan_id);
+          this.db.prepare('DELETE FROM tandoor_sync WHERE week_start=? AND date=? AND meal_type=?').run(...slot);
+        } catch {
+          // Tandoor nicht erreichbar: der alte Eintrag bleibt, der Abgleich darunter meldet den Fehler
+        }
+      }
+      return this.runSync(weekStart);
+    });
+    this.queue = run.catch(() => undefined);
+    return run;
+  }
+
   private async runSync(weekStart: string): Promise<MealSyncResult[]> {
     const stored = this.plans.get(weekStart);
     if (!stored) return [];

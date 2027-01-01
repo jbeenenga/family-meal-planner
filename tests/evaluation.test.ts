@@ -30,9 +30,7 @@ describe('Bewertung und Status', () => {
     svc.import(example());
     expect(svc.get('2027-01-04')!.state[`${m.date}|lunch`]!.rating).toBe('never');
     const free = '2027-01-10';
-    const taken = svc.get('2027-01-04')!.plan.meals.some((x) => x.date === free);
-    const r = svc.moveMeal('2027-01-04', m.date, 'lunch', taken ? '2027-01-11' : free);
-    expect(r.ok).toBe(taken ? false : true);
+    expect(svc.moveMeal('2027-01-04', m.date, 'lunch', free).ok).toBe(true);
   });
 });
 
@@ -52,9 +50,21 @@ describe('Verschieben', () => {
     expect(after.state[`${m.date}|lunch`]).toBeUndefined();
   });
 
-  it('belegter Tag und andere Woche werden abgelehnt', () => {
+  it('belegter Tag: beide Gerichte tauschen, Bewertungen wandern mit', () => {
+    const [a, b] = svc.get('2027-01-04')!.plan.meals;
+    svc.setState('2027-01-04', a!.date, 'lunch', { rating: 'again' });
+    svc.setState('2027-01-04', b!.date, 'lunch', { rating: 'never' });
+    expect(svc.moveMeal('2027-01-04', a!.date, 'lunch', b!.date).ok).toBe(true);
+    const after = svc.get('2027-01-04')!;
+    expect(after.plan.meals.find((m) => m.date === b!.date)!.recipe).toEqual(a!.recipe);
+    expect(after.plan.meals.find((m) => m.date === a!.date)!.recipe).toEqual(b!.recipe);
+    expect(after.state[`${b!.date}|lunch`]!.rating).toBe('again');
+    expect(after.state[`${a!.date}|lunch`]!.rating).toBe('never');
+  });
+
+  it('derselbe Tag und andere Wochen werden abgelehnt', () => {
     const plan = svc.get('2027-01-04')!.plan;
-    expect(svc.moveMeal('2027-01-04', plan.meals[0]!.date, 'lunch', plan.meals[1]!.date).ok).toBe(false);
+    expect(svc.moveMeal('2027-01-04', plan.meals[0]!.date, 'lunch', plan.meals[0]!.date).ok).toBe(false);
     expect(svc.moveMeal('2027-01-04', plan.meals[0]!.date, 'lunch', '2027-01-12').ok).toBe(false);
   });
 });
