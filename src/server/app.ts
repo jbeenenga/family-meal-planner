@@ -218,6 +218,28 @@ export function buildApp(opts: AppOptions): FastifyInstance {
     return r;
   });
 
+  app.delete<{ Params: { weekStart: string; date: string } }>('/api/plans/:weekStart/meals/:date', async (req, reply) => {
+    const { weekStart, date } = req.params;
+    if (!parseDate(weekStart) || !parseDate(date)) return reply.code(400).send({ error: 'bad_date', message: 'Ungültiges Datum, erwartet YYYY-MM-DD.' });
+    const r = service.deleteMeal(weekStart, date, 'lunch');
+    if (!r.ok) return reply.code(404).send({ error: 'no_meal', message: r.message });
+    if (opts.tandoor) void opts.tandoor.sync.syncWeek(weekStart).catch((e: unknown) => req.log.warn({ err: String(e) }, 'tandoor sync'));
+    return r;
+  });
+
+  app.put<{ Params: { weekStart: string; date: string }; Body: unknown }>('/api/plans/:weekStart/meals/:date/eaters', async (req, reply) => {
+    const { weekStart, date } = req.params;
+    const { adults, children } = (req.body ?? {}) as Record<string, unknown>;
+    const ok = (n: unknown): n is number => Number.isInteger(n) && (n as number) >= 0 && (n as number) <= 30;
+    if (!parseDate(weekStart) || !parseDate(date) || !ok(adults) || !ok(children) || adults + children < 1) {
+      return reply.code(400).send({ error: 'bad_request', message: 'Erwartet { "adults": 0–30, "children": 0–30 }, zusammen mindestens 1.' });
+    }
+    const r = service.setEaters(weekStart, date, 'lunch', { adults, children });
+    if (!r.ok) return reply.code(404).send({ error: 'no_meal', message: r.message });
+    if (opts.tandoor) void opts.tandoor.sync.updateServings(weekStart, date, 'lunch').catch((e: unknown) => req.log.warn({ err: String(e) }, 'tandoor sync'));
+    return r;
+  });
+
   app.get('/api/overview', async () => service.overview());
 
   app.get<{ Querystring: { minRating?: string; diet?: string; notCookedSince?: string } }>('/api/known-recipes', async (req, reply) => {
