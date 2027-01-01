@@ -270,8 +270,8 @@ export class PlanService {
     const before = this.fullRecipes(stored, plan.meals);
     // Verweise auf Tandoor-Rezepte haben keine eigenen Mengen, dort ändert sich nur die Personenzahl
     if (!isRecipeRef(meal.recipe)) {
-      const base = meal.eaters ? portions(meal.eaters) : meal.recipe.servings;
-      meal.recipe = scaleRecipe(meal.recipe, portions(eaters) / base);
+      // Die Mengen gelten für die Portionen des Rezepts, nicht zwingend für die bisher eingetragenen Personen
+      meal.recipe = scaleRecipe(meal.recipe, portions(eaters) / meal.recipe.servings);
     }
     meal.eaters = { adults: eaters.adults, children: eaters.children };
     if (plan.shoppingList) plan.shoppingList = adjustShoppingList(plan.shoppingList, before, this.fullRecipes(stored, plan.meals));

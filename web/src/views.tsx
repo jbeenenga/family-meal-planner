@@ -244,7 +244,11 @@ function MealPlanning({ data, date, meal, onChanged }: { data: ApiPlan; date: st
             <span>Erwachsene <Stepper label="Erwachsene" value={eaters.adults} onChange={(adults) => setEaters({ ...eaters, adults })} /></span>
             <span>Kinder <Stepper label="Kinder" value={eaters.children} onChange={(children) => setEaters({ ...eaters, children })} /></span>
           </div>
-          <p class="muted">Zutatenmengen und Einkaufsliste werden angepasst. Mengen, die im Text der Zubereitung stehen, und schon an Bring! Gesendetes bleiben unverändert.</p>
+          <p class="muted">
+            {isRecipeRef(meal.recipe)
+              ? 'Dieses Gericht verweist auf ein Tandoor-Rezept: Geändert wird nur die Personenzahl, Mengen und Einkaufsliste bleiben.'
+              : 'Zutatenmengen und Einkaufsliste werden angepasst. Mengen, die im Text der Zubereitung stehen, und schon an Bring! Gesendetes bleiben unverändert.'}
+          </p>
           <div class="actions">
             <button class="btn btn--primary" disabled={busy || eaters.adults + eaters.children < 1} onClick={savePeople}>Übernehmen</button>
             <button class="btn" disabled={busy} onClick={() => setPanel(null)}>Abbrechen</button>

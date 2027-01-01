@@ -84,6 +84,15 @@ describe('Personen ändern', () => {
     expect(stored.state[`${D}|lunch`]).toMatchObject({ rating: 'again', note: 'lecker', status: 'cooked' });
   });
 
+  it('rechnet von den Portionen des Rezepts aus, auch wenn vorher mehr Personen eingetragen waren', () => {
+    const p = plan();
+    p.meals[0]!.eaters = { adults: 6, children: 0 }; // Rezept gilt nur für 3 Portionen
+    plans.import(p);
+    plans.setEaters(W, D, 'lunch', { adults: 6, children: 0 });
+    expect((plans.get(W)!.plan.meals[0]!.recipe as RecipeFull).ingredients.map((i) => i.amount)).toEqual([600, 2]);
+    expect(list()).toMatchObject({ Möhren: '800 g', Lauch: '2' });
+  });
+
   it('Freitext-Mengen bleiben unverändert', () => {
     const before = [recipe('a', [{ name: 'Petersilie', amount: 1, unit: 'Bund' }])];
     const after = [recipe('a', [{ name: 'Petersilie', amount: 2, unit: 'Bund' }])];
