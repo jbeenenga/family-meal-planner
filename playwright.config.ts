@@ -13,8 +13,10 @@ export default defineConfig({
   reporter: [['list']],
   use: { baseURL: `http://localhost:${PORT}`, locale: 'de-DE', timezoneId: 'Europe/Berlin' },
   projects: [
-    { name: 'ipad-quer', testIgnore: /login\.spec/, use: { ...devices['iPad (gen 7) landscape'] } },
-    { name: 'ipad-hoch', testIgnore: /login\.spec/, use: { ...devices['iPad (gen 7)'] } },
+    { name: 'ipad-quer', testIgnore: /(login|mobil)\.spec/, use: { ...devices['iPad (gen 7) landscape'] } },
+    { name: 'ipad-hoch', testIgnore: /(login|mobil)\.spec/, use: { ...devices['iPad (gen 7)'] } },
+    // Handy: eigene Tests, die übrigen Abläufe sind auf das Wand-Tablet ausgelegt
+    { name: 'handy', testMatch: /mobil\.spec/, use: { ...devices['iPhone 13'] } },
     // eigener Server mit Passwortschutz
     { name: 'login', testMatch: /login\.spec/, use: { ...devices['iPad (gen 7)'], baseURL: `http://localhost:${LOGIN_PORT}` } },
   ],

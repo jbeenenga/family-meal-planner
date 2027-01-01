@@ -89,3 +89,16 @@ export function findTimers(step: string): TimerHint[] {
   }
   return out;
 }
+
+/** Folgt einer CSS-Media-Query, auch beim Drehen des Geräts. */
+export function useMediaQuery(query: string): boolean {
+  const [matches, setMatches] = useState(() => matchMedia(query).matches);
+  useEffect(() => {
+    const m = matchMedia(query);
+    const f = () => setMatches(m.matches);
+    f();
+    m.addEventListener('change', f);
+    return () => m.removeEventListener('change', f);
+  }, [query]);
+  return matches;
+}

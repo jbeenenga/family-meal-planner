@@ -93,7 +93,7 @@ export function App() {
   }
 
   return (
-    <div class={`shell${cooking ? ' shell--cook' : ''}`}>
+    <div class={`shell${cooking ? ' shell--cook' : ''}${timers.length > 0 ? ' shell--timers' : ''}`} style={{ '--timers': timers.length }}>
       {!cooking && (
         <>
           <button class="btn burger" aria-expanded={menuOpen} aria-controls="menu" aria-label="Menü" onClick={() => setMenuOpen(!menuOpen)}>
