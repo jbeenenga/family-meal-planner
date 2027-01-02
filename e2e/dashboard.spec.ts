@@ -386,3 +386,12 @@ test('Content-Security-Policy: keine Ansicht wird blockiert', async ({ page }) =
     expect(await page.evaluate(() => (window as unknown as { csp: string[] }).csp), r).toEqual([]);
   }
 });
+
+test('Kochmodus: langer Schritt passt mit Knöpfen ohne Scrollen auf das Tablet (#51)', async ({ page }) => {
+  await page.goto(`${HEUTE}#/kochen/2027-01-06`);
+  const text = page.locator('.cook__text');
+  await expect(text).toBeVisible();
+  await text.evaluate((el) => (el.textContent = 'Zwiebeln und Paprika fein würfeln und im heißen Öl sechs Minuten braten, dabei öfter umrühren. '.repeat(4)));
+  expect(await text.evaluate((el) => parseFloat(getComputedStyle(el).fontSize))).toBeLessThanOrEqual(42);
+  expect(await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight)).toBeLessThanOrEqual(0);
+});
