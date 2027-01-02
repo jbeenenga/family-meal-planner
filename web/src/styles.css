@@ -170,7 +170,9 @@ textarea { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: .85
 
 @media (max-width: 700px) { html { font-size: 18px; } .main { padding: .8rem 1rem 2rem; } .hero { padding: 1.4rem; } }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
-@media print { .burger, .offline, .weeknav, .timerdock { display: none; } }
+/* Dezente Ecke oben rechts: Planung ist aktiv. Fängt keine Klicks ab. */
+.planmark { position: fixed; z-index: 30; top: 0; right: 0; width: 34px; height: 34px; display: flex; justify-content: flex-end; align-items: flex-start; padding: 2px 3px; font-size: .7rem; line-height: 1; background: linear-gradient(225deg, var(--accent) 50%, transparent 50%); pointer-events: none; }
+@media print { .burger, .offline, .weeknav, .timerdock, .planmark { display: none; } }
 .bring { margin: 1rem 0; }
 .bring__box { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 1rem 1.3rem; }
 .bring__tag { color: var(--muted); font-size: .85rem; }

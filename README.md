@@ -353,7 +353,7 @@ Abgerufen wird einmal im Monat, ab November zusätzlich das Folgejahr. Ist es no
 
 ### Bedienung und Überblick
 
-Es gibt keine Titelleiste: Die Navigation liegt in einem Burger-Menü hinter dem schwebenden ☰-Knopf oben links. Auf „Woche“, „Überblick“ und „Einkauf“ wechselt man die Woche mit ‹ und › am linken und rechten Rand oder durch Wischen. Im Überblick steht der Wochenbereich klein unter der Tabelle. Hell, Dunkel oder Automatisch stellt man unter „Einstellungen“ ein. Ohne Verbindung zum Server erscheint unten links „Offline · letzter Stand“. Im Überblick ist die Essensspalte schmal gehalten. Ein Termin mit mehreren Namen („Jonas, Sarah: Elternabend“) erscheint bei jeder genannten Person.
+Es gibt keine Titelleiste: Die Navigation liegt in einem Burger-Menü hinter dem schwebenden ☰-Knopf oben links. Auf „Woche“, „Überblick“ und „Einkauf“ wechselt man die Woche mit ‹ und › am linken und rechten Rand oder durch Wischen. Im Überblick steht der Wochenbereich klein unter der Tabelle. Hell, Dunkel oder Automatisch stellt man unter „Einstellungen“ ein. Standard ist der **Anzeigemodus**: Bedienelemente zum Planen, Bewerten, Ändern, Importieren, Senden an Bring! und die übrigen Einstellungen sind ausgeblendet. Unter „Einstellungen“ → „Planung aktiv“ schaltet man die **Planung** für dieses Gerät ein; eine kleine Ecke oben rechts zeigt das an. Das schützt vor versehentlichen Änderungen, ist aber kein Zugriffsschutz (die API bleibt gleich, dafür gibt es `DASHBOARD_PASSWORD`). Ohne Verbindung zum Server erscheint unten links „Offline · letzter Stand“. Im Überblick ist die Essensspalte schmal gehalten. Ein Termin mit mehreren Namen („Jonas, Sarah: Elternabend“) erscheint bei jeder genannten Person.
 
 ## Lizenz und Mitwirken
 

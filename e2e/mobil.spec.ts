@@ -4,6 +4,9 @@ const HEUTE = '/?heute=2027-01-06';
 
 const overflow = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
 
+// Die Tests hier bedienen die App: Planung einschalten (Standard ist der Anzeigemodus, siehe modus.spec.ts)
+test.beforeEach(({ page }) => page.addInitScript(() => localStorage.setItem('wochenplaner:mode', 'planung')));
+
 test('Handy: keine Ansicht ragt seitlich hinaus', async ({ page }) => {
   await page.goto(HEUTE);
   await expect(page.getByTestId('hero')).toBeVisible();

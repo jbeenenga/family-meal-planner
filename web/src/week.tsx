@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { isRecipeRef } from '../../src/domain/types';
 import type { ApiPlan } from './api';
+import { usePlanning } from './mode';
 import { weekStartOf } from '../../src/domain/dates';
 import { addDays, useMediaQuery, weekdayName, weekTitle } from './util';
 import { DietBadge, recipeOf } from './views';
@@ -139,6 +140,7 @@ export function WeekOverview({ weekStart, today, plan }: { weekStart: string; to
     };
   }, [weekStart]);
 
+  const planning = usePlanning();
   const narrow = useMediaQuery('(max-width: 600px)');
   const days = Array.from({ length: 7 }, (_, i) => addDays(weekStart, i));
   const data = cal?.data;
@@ -153,7 +155,7 @@ export function WeekOverview({ weekStart, today, plan }: { weekStart: string; to
       <WeekNav prev={prevHref} next={nextHref} />
       {cal?.offline && <p class="note">Offline: Stand der letzten Anzeige.</p>}
       {data && !data.enabled && <p class="note">Der Kalender ist noch nicht eingerichtet (<code>CALENDAR_ICAL_URLS</code> in der <code>.env</code>). Hier erscheinen dann die Termine jeder Person; das Essen siehst du schon jetzt.</p>}
-      {data?.enabled && people.length === 0 && <p class="note">Lege unter <a href="#/einstellungen">Einstellungen</a> die Namen an, damit Termine wie „Jonas: Zahnarzt“ der Person zugeordnet werden.</p>}
+      {planning && data?.enabled && people.length === 0 && <p class="note">Lege unter <a href="#/einstellungen">Einstellungen</a> die Namen an, damit Termine wie „Jonas: Zahnarzt“ der Person zugeordnet werden.</p>}
       {data?.errors.map((m) => <p class="note" role="alert" key={m}>{m}. Es werden die zuletzt geladenen Termine gezeigt.</p>)}
       {narrow ? <DayList days={days} today={today} plan={plan} cal={data} /> : (
       <div class="wo__scroll">
@@ -213,7 +215,7 @@ export function WeekOverview({ weekStart, today, plan }: { weekStart: string; to
         </table>
       </div>
       )}
-      {!plan && <p class="muted">Für diese Woche gibt es noch keinen Essensplan. <a href="#/planen">Jetzt planen</a></p>}
+      {!plan && <p class="muted">Für diese Woche gibt es noch keinen Essensplan. {planning && <a href="#/planen">Jetzt planen</a>}</p>}
       <div class="muted wo__stamp">
         <h1 class="wo__range">{weekTitle(weekStart)}</h1>
         {weekStart !== weekStartOf(today) && <a class="wo__current" href="#/uebersicht">Zur aktuellen Woche</a>}

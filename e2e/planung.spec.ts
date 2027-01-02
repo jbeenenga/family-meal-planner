@@ -5,6 +5,9 @@ import { expect, test } from '@playwright/test';
 const HEUTE = '/?heute=2027-01-06';
 const DAY = '2027-01-18';
 
+// Die Tests hier bedienen die App: Planung einschalten (Standard ist der Anzeigemodus, siehe modus.spec.ts)
+test.beforeEach(({ page }) => page.addInitScript(() => localStorage.setItem('wochenplaner:mode', 'planung')));
+
 test.beforeEach(async ({ request }) => {
   const plan = JSON.parse(readFileSync(new URL('../beispielplan.json', import.meta.url), 'utf8')) as { weekStart: string; notes?: unknown; meals: { date: string }[] };
   plan.weekStart = DAY;

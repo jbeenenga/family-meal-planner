@@ -8,6 +8,7 @@ import { SettingsView, Slideshow } from './slideshow';
 import { Home, ImportView, RecipeView, ShoppingView, EmptyWeek, ErrorView, OverviewView } from './views';
 import { addDays, useToday } from './util';
 import { parseDate, weekStartOf } from '../../src/domain/dates';
+import { usePlanning } from './mode';
 import { dismissTimer, formatRemaining, useTimers } from './timers';
 
 function useHash(): string {
@@ -33,6 +34,7 @@ const MENU = [
 export function App() {
   const [auth, setAuth] = useState<{ required: boolean; login: boolean }>({ required: false, login: false });
   const hash = useHash();
+  const planning = usePlanning();
   const today = useToday();
   const [menuOpen, setMenuOpen] = useState(false);
   const [result, setResult] = useState<LoadResult | null>(null);
@@ -75,8 +77,11 @@ export function App() {
   const cooking = route === 'kochen';
   const plan: ApiPlan | null = result?.kind === 'plan' ? result.data : null;
 
+  // Seiten, die nur zum Ändern da sind
+  const planningOnly = route === 'planen' || route === 'tauschen' || route === 'import';
   let body;
-  if (route === 'import') body = <ImportView onSaved={reload} />;
+  if (planningOnly && !planning) body = <div class="empty"><h1>Anzeigemodus</h1><p class="muted">Zum Ändern in den Einstellungen die Planung einschalten.</p><a class="btn btn--primary" href="#/einstellungen">Zu den Einstellungen</a></div>;
+  else if (route === 'import') body = <ImportView onSaved={reload} />;
   else if (route === 'uebersicht') body = <WeekOverview weekStart={weekStart} today={today} plan={result?.kind === 'plan' ? result.data : null} />;
   else if (route === 'auswertung') body = <OverviewView />;
   else if (route === 'einstellungen') body = <SettingsView />;
@@ -104,7 +109,7 @@ export function App() {
           {menuOpen && <div class="menu__backdrop" onClick={() => setMenuOpen(false)} />}
           {menuOpen && (
             <nav class="menu" id="menu" aria-label="Hauptnavigation">
-              {MENU.map((m) => (
+              {MENU.filter((m) => planning || (m.route !== 'planen' && m.route !== 'import')).map((m) => (
                 <a key={m.route} href={m.href} aria-current={m.routes.includes(route) ? 'page' : undefined}>
                   <span aria-hidden="true">{m.icon}</span> {m.label}
                 </a>
@@ -119,6 +124,7 @@ export function App() {
           {result?.kind === 'plan' && result.offline && <span class="badge badge--warn offline" role="status">Offline · letzter Stand</span>}
         </>
       )}
+      {planning && <span class="planmark" role="img" aria-label="Planung aktiv" title="Planung aktiv">✏️</span>}
       <main class={`main${route === 'uebersicht' ? ' main--wide' : ''}`} id="main">{body}</main>
       <Slideshow blocked={cooking || timers.length > 0} />
       {timers.length > 0 && (

@@ -3,6 +3,9 @@ import { expect, test } from '@playwright/test';
 // Mittwoch, 6. Januar 2027: Quesadillas
 const HEUTE = '/?heute=2027-01-06';
 
+// Die Tests hier bedienen die App: Planung einschalten (Standard ist der Anzeigemodus, siehe modus.spec.ts)
+test.beforeEach(({ page }) => page.addInitScript(() => localStorage.setItem('wochenplaner:mode', 'planung')));
+
 test('Startansicht: heutiges Gericht groß, Woche daneben oder darunter', async ({ page }, info) => {
   await page.goto(HEUTE);
   const hero = page.getByTestId('hero');

@@ -1,4 +1,5 @@
 import { WeekNav } from './weeknav';
+import { usePlanning } from './mode';
 import { useState } from 'preact/hooks';
 import { deleteMeal, loadOverview, loadShoppingPreview, moveMeal, saveEaters, RATING_LABEL, saveMealState, sendPlan, sendToBring, type ApiPlan, type ImportOutcome, type Overview, type SendOutcome, type ShoppingPreview } from './api';
 import { useEffect } from 'preact/hooks';
@@ -165,6 +166,7 @@ export function Home(props: { data: ApiPlan; today: string; prevWeek: string; ne
 }
 
 function MealFeedback({ data, date, onChanged }: { data: ApiPlan; date: string; onChanged: () => void }) {
+  const planning = usePlanning();
   const st = data.state[`${date}|lunch`];
   const [note, setNote] = useState(st?.note ?? '');
   const [busy, setBusy] = useState(false);
@@ -178,6 +180,20 @@ function MealFeedback({ data, date, onChanged }: { data: ApiPlan; date: string; 
     if (r) onChanged();
   }
   const skipped = st?.status === 'skipped';
+
+  // Anzeigemodus: Gespeichertes bleibt lesbar, aber ohne Bedienelemente
+  if (!planning) {
+    const rating = st?.rating ? RATING_LABEL[st.rating] : undefined;
+    if (!rating && !skipped && !st?.note) return null;
+    return (
+      <section class="feedback" aria-labelledby="bewertung" data-testid="feedback">
+        <h2 id="bewertung">Wie war es?</h2>
+        {rating && <p><span aria-hidden="true">{rating.icon}</span> {rating.label}</p>}
+        {skipped && <p>Nicht gekocht</p>}
+        {st?.note && <p>📝 {st.note}</p>}
+      </section>
+    );
+  }
 
   return (
     <section class="feedback" aria-labelledby="bewertung" data-testid="feedback">
@@ -330,6 +346,7 @@ export function RecipeView({ data, date, onChanged }: { data: ApiPlan; date: str
   const meal = data.plan.meals.find((m) => m.date === date);
   const [done, toggle] = useCheckSet(`wochenplaner:${data.weekStart}:${date}:check`);
   const today = useToday();
+  const planning = usePlanning();
   if (!meal) {
     return (
       <div class="empty">
@@ -373,7 +390,7 @@ export function RecipeView({ data, date, onChanged }: { data: ApiPlan; date: str
         </div>
         <div class="actions actions--end">
           {tandoorUrl(data, meal) && <a class="btn" href={tandoorUrl(data, meal)!} target="_blank" rel="noopener">In Tandoor öffnen ↗</a>}
-          <button class="btn" onClick={() => document.getElementById('planung')?.scrollIntoView({ behavior: 'smooth' })}>✏️ Ändern</button>
+          {planning && <button class="btn" onClick={() => document.getElementById('planung')?.scrollIntoView({ behavior: 'smooth' })}>✏️ Ändern</button>}
           <a class="btn btn--primary" href={`#/kochen/${date}`}>Kochmodus</a>
         </div>
       </header>
@@ -435,7 +452,7 @@ export function RecipeView({ data, date, onChanged }: { data: ApiPlan; date: str
           </ol>
         </section>
       </div>
-      <MealPlanning key={`p${date}`} data={data} date={date} meal={meal} onChanged={onChanged} />
+      {planning && <MealPlanning key={`p${date}`} data={data} date={date} meal={meal} onChanged={onChanged} />}
       <MealFeedback key={`f${date}`} data={data} date={date} onChanged={onChanged} />
     </article>
   );
@@ -456,6 +473,7 @@ function ShoppingHead({ data, prevWeek, nextWeek, isCurrent }: { data: ApiPlan; 
 }
 
 export function ShoppingView({ data, prevWeek, nextWeek, isCurrent }: { data: ApiPlan; prevWeek: string; nextWeek: string; isCurrent: boolean }) {
+  const planning = usePlanning();
   const [tab, setTab] = useState<'buy' | 'pantry'>('buy');
   const [done, toggle] = useCheckSet(`wochenplaner:${data.weekStart}:shop`);
   const items = data.plan.shoppingList ?? [];
@@ -486,7 +504,7 @@ export function ShoppingView({ data, prevWeek, nextWeek, isCurrent }: { data: Ap
   return (
     <section class="shopping">
       <ShoppingHead data={data} prevWeek={prevWeek} nextWeek={nextWeek} isCurrent={isCurrent} />
-      <BringPanel weekStart={data.weekStart} />
+      {planning && <BringPanel weekStart={data.weekStart} />}
       <div class="tabs" role="tablist">
         <button role="tab" aria-selected={tab === 'buy'} class="tab" onClick={() => setTab('buy')}>
           Kaufen <span class="tab__count">{open} offen</span>
@@ -536,14 +554,15 @@ export function ShoppingView({ data, prevWeek, nextWeek, isCurrent }: { data: Ap
 export function EmptyWeek({ weekStart, weeks, today }: { weekStart: string; weeks: string[]; today: string }) {
   const upcoming = weeks.filter((w) => w >= weekStart).reverse()[0];
   const earlier = weeks.find((w) => w < weekStart);
+  const planning = usePlanning();
   return (
     <div class="empty" data-testid="empty-week">
       <div class="empty__art" aria-hidden="true">🍲</div>
       <h1>Für diese Woche gibt es noch keinen Plan</h1>
       <p class="muted">{weekTitle(weekStart)}{weekStart === today ? '' : ''}</p>
-      <p>Lass Claude einen Wochenplan erstellen, oder füge ihn selbst ein.</p>
+      {planning && <p>Lass Claude einen Wochenplan erstellen, oder füge ihn selbst ein.</p>}
       <div class="actions">
-        <a class="btn btn--primary" href="#/import">Plan importieren</a>
+        {planning && <a class="btn btn--primary" href="#/import">Plan importieren</a>}
         {upcoming && <a class="btn" href={`#/woche/${upcoming}`}>Woche vom {longDate(upcoming)} ansehen</a>}
         {!upcoming && earlier && <a class="btn" href={`#/woche/${earlier}`}>Letzte Woche vom {longDate(earlier)} ansehen</a>}
       </div>
