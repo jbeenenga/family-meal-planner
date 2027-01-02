@@ -1,9 +1,9 @@
-import { useContext, useEffect, useState } from 'preact/hooks';
-import { ReadOnly } from './login';
+import { useEffect, useState } from 'preact/hooks';
 import { isRecipeRef } from '../../src/domain/types';
 import type { ApiPlan } from './api';
+import { usePlanning } from './mode';
 import { weekStartOf } from '../../src/domain/dates';
-import { addDays, weekdayName, weekTitle } from './util';
+import { addDays, useMediaQuery, weekdayName, weekTitle } from './util';
 import { DietBadge, recipeOf } from './views';
 import { WeekNav } from './weeknav';
 
@@ -19,6 +19,15 @@ interface CalEvent {
   title: string;
   persons: string[];
   icon?: string;
+  /** feste Farbe, z. B. die der Mülltonne */
+  color?: string;
+}
+interface Birthday {
+  date: string;
+  name: string;
+  age: number | null;
+  deceased: boolean;
+  memorial?: boolean;
 }
 export interface WeekCalendar {
   enabled: boolean;
@@ -26,6 +35,8 @@ export interface WeekCalendar {
   errors: string[];
   people: Person[];
   events: CalEvent[];
+  /** fehlt in älteren Offline-Ständen */
+  birthdays?: Birthday[];
 }
 
 const CACHE = 'wochenplaner:kalender:';
@@ -51,16 +62,71 @@ async function loadCalendar(weekStart: string): Promise<{ data: WeekCalendar; of
 
 function Event({ e, color }: { e: CalEvent; color?: string }) {
   return (
-    <li class="evt" style={color ? { borderLeftColor: color } : undefined}>
+    <li class="evt" style={color || e.color ? { borderLeftColor: color ?? e.color } : undefined}>
       {e.start ? <small class="evt__time">{e.start}</small> : e.allDay ? <small class="evt__time">ganztägig</small> : null}
       <span class="evt__title">{e.icon && <span class="evt__icon" aria-hidden="true">{e.icon} </span>}{e.title}</span>
     </li>
   );
 }
 
+function Birthdays({ list }: { list: Birthday[] }) {
+  return (
+    <>
+      {list.map((b) => (
+        <span key={`${b.name}${b.memorial ? '-todestag' : ''}`} class={`wo__birthday${b.deceased ? ' wo__birthday--deceased' : ''}`}>
+          {b.memorial ? <span role="img" aria-label="Todestag">{'🕯\u00a0'}</span> : <span aria-hidden="true">{b.deceased ? '' : '🎂\u00a0'}</span>}
+          {b.deceased && !b.memorial && '†\u00a0'}{b.name}
+          {b.age !== null && <small> ({b.age}{'\u00a0'}{b.age === 1 ? 'Jahr' : 'Jahre'})</small>}
+        </span>
+      ))}
+    </>
+  );
+}
+
+function Meal({ date, plan }: { date: string; plan: ApiPlan | null }) {
+  const m = plan?.plan.meals.find((x) => x.date === date);
+  if (!m) return <span class="muted">–</span>;
+  const r = recipeOf(m, plan ?? undefined);
+  return (
+    <a class="wo__meal" href={`#/rezept/${date}`}>
+      <strong>{r ? r.name : `Tandoor-Rezept ${isRecipeRef(m.recipe) ? m.recipe.tandoorRecipeId : ''}`}</strong>
+      {r && <DietBadge diet={r.diet} compact />}
+    </a>
+  );
+}
+
+/** Schmale Bildschirme: Tage untereinander statt sieben Spalten. Leere Zeilen entfallen. */
+function DayList({ days, today, plan, cal }: { days: string[]; today: string; plan: ApiPlan | null; cal: WeekCalendar | undefined }) {
+  return (
+    <ul class="wolist">
+      {days.map((d) => {
+        const events = (cal?.events ?? []).filter((e) => e.date === d);
+        const groups = [
+          ...(cal?.people ?? []).map((p) => ({ name: p.name, color: p.color as string | undefined, events: events.filter((e) => e.persons.includes(p.name)) })),
+          { name: 'Familie', color: undefined, events: events.filter((e) => e.persons.length === 0) },
+        ].filter((g) => g.events.length > 0);
+        return (
+          <li key={d} class={`wolist__day${d === today ? ' wolist__day--today' : d < today ? ' wo__past' : ''}`} aria-current={d === today ? 'date' : undefined}>
+            <div class="wolist__head">
+              <h2>{weekdayName(d)} <small>{Number(d.slice(8))}.</small></h2>
+              <span class="wo__birthdays"><Birthdays list={cal?.birthdays?.filter((b) => b.date === d) ?? []} /></span>
+            </div>
+            <Meal date={d} plan={plan} />
+            {groups.map((g) => (
+              <div class="wolist__person" key={g.name}>
+                <span class="wolist__name">{g.name}</span>
+                <ul class="evts">{g.events.map((e, i) => <Event key={i} e={e} color={g.color} />)}</ul>
+              </div>
+            ))}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
 /** Überblick für die ganze Familie: je Tag das Essen und die Termine jeder Person. */
 export function WeekOverview({ weekStart, today, plan }: { weekStart: string; today: string; plan: ApiPlan | null }) {
-  const readOnly = useContext(ReadOnly);
   const [cal, setCal] = useState<{ data: WeekCalendar; offline: boolean } | null | undefined>(undefined);
   useEffect(() => {
     setCal(undefined);
@@ -74,8 +140,9 @@ export function WeekOverview({ weekStart, today, plan }: { weekStart: string; to
     };
   }, [weekStart]);
 
+  const planning = usePlanning();
+  const narrow = useMediaQuery('(max-width: 600px)');
   const days = Array.from({ length: 7 }, (_, i) => addDays(weekStart, i));
-  const meals = new Map((plan?.plan.meals ?? []).map((m) => [m.date, m]));
   const data = cal?.data;
   const people = data?.people ?? [];
   const events = data?.events ?? [];
@@ -88,8 +155,9 @@ export function WeekOverview({ weekStart, today, plan }: { weekStart: string; to
       <WeekNav prev={prevHref} next={nextHref} />
       {cal?.offline && <p class="note">Offline: Stand der letzten Anzeige.</p>}
       {data && !data.enabled && <p class="note">Der Kalender ist noch nicht eingerichtet (<code>CALENDAR_ICAL_URLS</code> in der <code>.env</code>). Hier erscheinen dann die Termine jeder Person; das Essen siehst du schon jetzt.</p>}
-      {data?.enabled && people.length === 0 && <p class="note">Lege unter <a href="#/einstellungen">Einstellungen</a> die Namen an, damit Termine wie „Jonas: Zahnarzt“ der Person zugeordnet werden.</p>}
+      {planning && data?.enabled && people.length === 0 && <p class="note">Lege unter <a href="#/einstellungen">Einstellungen</a> die Namen an, damit Termine wie „Jonas: Zahnarzt“ der Person zugeordnet werden.</p>}
       {data?.errors.map((m) => <p class="note" role="alert" key={m}>{m}. Es werden die zuletzt geladenen Termine gezeigt.</p>)}
+      {narrow ? <DayList days={days} today={today} plan={plan} cal={data} /> : (
       <div class="wo__scroll">
         <table class="wo__table" role="table" style={{ '--rows': 1 + people.length + (showFamily ? 1 : 0) }}>
           <thead role="rowgroup">
@@ -97,8 +165,15 @@ export function WeekOverview({ weekStart, today, plan }: { weekStart: string; to
               <td role="cell" class="wo__corner" />
               {days.map((d) => (
                 <th role="columnheader" scope="col" key={d} class={d === today ? 'wo__today' : d < today ? 'wo__past' : undefined} aria-current={d === today ? 'date' : undefined}>
-                  <span class="wo__dayname">{weekdayName(d).slice(0, 2)}</span>
-                  <span class="wo__daynum">{Number(d.slice(8))}.</span>
+                  <div class="wo__head">
+                    <span class="wo__date">
+                      <span class="wo__dayname">{weekdayName(d).slice(0, 2)}</span>
+                      <span class="wo__daynum">{Number(d.slice(8))}.</span>
+                    </span>
+                    <span class="wo__birthdays">
+                      <Birthdays list={data?.birthdays?.filter((b) => b.date === d) ?? []} />
+                    </span>
+                  </div>
                 </th>
               ))}
             </tr>
@@ -106,22 +181,11 @@ export function WeekOverview({ weekStart, today, plan }: { weekStart: string; to
           <tbody role="rowgroup">
             <tr role="row">
               <th role="rowheader" scope="row" class="wo__rowhead">🍽 Essen</th>
-              {days.map((d) => {
-                const m = meals.get(d);
-                const r = m ? recipeOf(m, plan ?? undefined) : null;
-                return (
-                  <td role="cell" key={d} class={d === today ? 'wo__today' : d < today ? 'wo__past' : undefined}>
-                    {m ? (
-                      <a class="wo__meal" href={`#/rezept/${d}`}>
-                        <strong>{r ? r.name : `Tandoor-Rezept ${isRecipeRef(m.recipe) ? m.recipe.tandoorRecipeId : ''}`}</strong>
-                        {r && <DietBadge diet={r.diet} compact />}
-                      </a>
-                    ) : (
-                      <span class="muted">–</span>
-                    )}
-                  </td>
-                );
-              })}
+              {days.map((d) => (
+                <td role="cell" key={d} class={d === today ? 'wo__today' : d < today ? 'wo__past' : undefined}>
+                  <Meal date={d} plan={plan} />
+                </td>
+              ))}
             </tr>
             {people.map((p) => (
               <tr role="row" key={p.name}>
@@ -150,7 +214,8 @@ export function WeekOverview({ weekStart, today, plan }: { weekStart: string; to
           </tbody>
         </table>
       </div>
-      {!plan && <p class="muted">Für diese Woche gibt es noch keinen Essensplan. {!readOnly && <a href="#/planen">Jetzt planen</a>}</p>}
+      )}
+      {!plan && <p class="muted">Für diese Woche gibt es noch keinen Essensplan. {planning && <a href="#/planen">Jetzt planen</a>}</p>}
       <div class="muted wo__stamp">
         <h1 class="wo__range">{weekTitle(weekStart)}</h1>
         {weekStart !== weekStartOf(today) && <a class="wo__current" href="#/uebersicht">Zur aktuellen Woche</a>}
@@ -160,8 +225,15 @@ export function WeekOverview({ weekStart, today, plan }: { weekStart: string; to
   );
 }
 
+interface CalendarInfo {
+  enabled: boolean;
+  /** Abfuhrtermine eingerichtet */
+  waste?: boolean;
+  people: Person[];
+}
+
 export function CalendarSettings() {
-  const [info, setInfo] = useState<{ enabled: boolean; people: Person[] } | null | undefined>(undefined);
+  const [info, setInfo] = useState<CalendarInfo | null | undefined>(undefined);
   const [name, setName] = useState('');
   const [msg, setMsg] = useState('');
   useEffect(() => {
@@ -173,7 +245,7 @@ export function CalendarSettings() {
     try {
       const r = await fetch('/api/calendar-people', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ people }) });
       if (!r.ok) throw new Error();
-      setInfo((await r.json()) as { enabled: boolean; people: Person[] });
+      setInfo((await r.json()) as CalendarInfo);
       setMsg('Gespeichert.');
     } catch {
       setMsg('Konnte nicht gespeichert werden.');
@@ -205,7 +277,7 @@ export function CalendarSettings() {
       </label>
       <div class="actions">
         <button class="btn" disabled={!name.trim()} onClick={() => { void save([...people, { name: name.trim(), color: '' }]); setName(''); }}>Hinzufügen</button>
-        {info.enabled && <button class="btn" onClick={refresh}>Kalender jetzt abrufen</button>}
+        {(info.enabled || info.waste) && <button class="btn" onClick={refresh}>Kalender jetzt abrufen</button>}
       </div>
       <p class="muted" role="status">{msg}</p>
     </section>

@@ -24,16 +24,19 @@ export interface Config {
   geminiRpm: number;
   trustProxy: boolean;
   dashboardPassword: string;
-  /** Zweites Passwort: nur ansehen */
-  dashboardViewPassword: string;
   sessionDays: number;
   geminiThinking: string;
   geminiBaseUrl: string;
   /** Geheime iCal-Adressen, durch Komma getrennt; leer = Kalender aus */
   calendarUrls: string[];
+  calendarBirthdayUrls: string[];
   calendarRefreshMinutes: number;
   /** Gemini wählt je Terminnamen einmalig ein Emoji (benötigt GEMINI_API_KEY) */
   calendarIcons: boolean;
+  /** Müllabfuhr: Name des Providers (siehe src/waste/providers.ts) */
+  wasteProvider: string;
+  /** Adresse des Abfuhrkalenders; leer = aus */
+  wasteUrl: string;
   immichEnabled: boolean;
   immichUrl: string;
   immichApiKey: string;
@@ -61,7 +64,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     geminiApiKey: env.GEMINI_API_KEY ?? '',
     geminiModel: env.GEMINI_MODEL ?? 'gemini-3.5-flash',
     dashboardPassword: env.DASHBOARD_PASSWORD ?? '',
-    dashboardViewPassword: env.DASHBOARD_VIEW_PASSWORD ?? '',
     sessionDays: Math.min(365, Math.max(1, Number(env.SESSION_DAYS) || 180)),
     trustProxy: env.TRUST_PROXY === 'true',
     geminiRpm: env.GEMINI_RPM === undefined || env.GEMINI_RPM === '' ? 5 : Math.max(0, Number(env.GEMINI_RPM) || 0),
@@ -69,8 +71,11 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     geminiIconModel: env.GEMINI_ICON_MODEL ?? 'gemini-3.5-flash-lite',
     geminiBaseUrl: env.GEMINI_BASE_URL ?? '',
     calendarUrls: (env.CALENDAR_ICAL_URLS ?? '').split(',').map((s) => s.trim()).filter(Boolean),
+    calendarBirthdayUrls: (env.CALENDAR_BIRTHDAY_ICAL_URLS ?? '').split(',').map((s) => s.trim()).filter(Boolean),
     calendarRefreshMinutes: Math.max(5, Number(env.CALENDAR_REFRESH_MINUTES ?? 15) || 15),
     calendarIcons: bool(env.CALENDAR_ICONS, true),
+    wasteProvider: (env.WASTE_PROVIDER ?? '').trim().toLowerCase() || 'ical',
+    wasteUrl: (env.WASTE_URL ?? '').trim(),
     immichEnabled: bool(env.IMMICH_ENABLED),
     immichUrl: env.IMMICH_URL ?? '',
     immichApiKey: env.IMMICH_API_KEY ?? '',

@@ -1,6 +1,6 @@
 import type { ComponentChildren } from 'preact';
-import { useContext, useEffect, useRef, useState } from 'preact/hooks';
-import { ReadOnly } from './login';
+import { useEffect, useRef, useState } from 'preact/hooks';
+import { setPlanning, usePlanning } from './mode';
 import { PreferencesPanel } from './planner';
 import { CalendarSettings } from './week';
 import { applyTheme, storedTheme, type Theme } from './theme';
@@ -158,8 +158,18 @@ function ThemeSettings() {
   );
 }
 
+function ModeSettings({ planning }: { planning: boolean }) {
+  return (
+    <section class="feedback">
+      <h2>Modus</h2>
+      <label class="check"><input type="checkbox" checked={planning} onChange={() => setPlanning(!planning)} /><span class="check__text">Planung aktiv</span></label>
+      <p class="muted">Aus: nur anzeigen, damit nichts aus Versehen geändert wird. An: planen, bewerten, an Bring! senden und alle Einstellungen. Gilt nur für dieses Gerät.</p>
+    </section>
+  );
+}
+
 export function SettingsView() {
-  const readOnly = useContext(ReadOnly);
+  const planning = usePlanning();
   const [info, setInfo] = useState<SlideshowInfo | null | undefined>(undefined);
   const [msg, setMsg] = useState('');
   // undefined = lädt noch, null = Abruf fehlgeschlagen
@@ -177,11 +187,12 @@ export function SettingsView() {
   const shell = (content: ComponentChildren) => (
     <div class="settings" data-testid="settings">
       <h1>Einstellungen</h1>
+      <ModeSettings planning={planning} />
       <ThemeSettings />
       {content}
     </div>
   );
-  if (readOnly) return shell(<p class="muted">Alles Weitere lässt sich nur mit dem Hauptpasswort ändern.</p>);
+  if (!planning) return shell(null);
   if (info === undefined) return shell(<p class="loading" role="status">Lade Einstellungen …</p>);
   if (!info) return shell(<p class="note">Einstellungen konnten nicht geladen werden (Server nicht erreichbar?).</p>);
   const s = info.settings;

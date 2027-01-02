@@ -15,7 +15,7 @@ describe('Anmeldung', () => {
   it('ohne Passwort in der Konfiguration ist alles offen', async () => {
     const app = buildApp({ config: loadConfig({}), service: new PlanService(openDb(':memory:')) });
     expect((await app.inject('/api/plans')).statusCode).toBe(200);
-    expect((await app.inject('/api/session')).json()).toEqual({ required: false, authenticated: true, readOnly: false });
+    expect((await app.inject('/api/session')).json()).toEqual({ required: false, authenticated: true });
   });
 
   it('API verlangt die Anmeldung, /health und die Oberfläche nicht', async () => {
@@ -25,7 +25,7 @@ describe('Anmeldung', () => {
     expect(r.statusCode).toBe(401);
     expect(r.json().error).toBe('login_required');
     expect((await app.inject({ method: 'PUT', url: '/api/plans/2027-01-04/meals/2027-01-04/state', payload: { rating: 'ok' } })).statusCode).toBe(401);
-    expect((await app.inject('/api/session')).json()).toEqual({ required: true, authenticated: false, readOnly: false });
+    expect((await app.inject('/api/session')).json()).toEqual({ required: true, authenticated: false });
   });
 
   it('auch kodiert geschriebene Pfade verlangen die Anmeldung', async () => {
@@ -47,7 +47,7 @@ describe('Anmeldung', () => {
     expect(header).toMatch(/Max-Age=15552000/); // 180 Tage
     const cookie = cookieOf(ok);
     expect((await app.inject({ url: '/api/plans', headers: { cookie } })).statusCode).toBe(200);
-    expect((await app.inject({ url: '/api/session', headers: { cookie } })).json()).toEqual({ required: true, authenticated: true, readOnly: false });
+    expect((await app.inject({ url: '/api/session', headers: { cookie } })).json()).toEqual({ required: true, authenticated: true });
   });
 
   it('gefälschtes oder fremd signiertes Cookie wird abgelehnt', async () => {
@@ -118,35 +118,5 @@ describe('Härtung', () => {
   it('jede Antwort trägt die Content-Security-Policy', async () => {
     const r = await mk().inject('/health');
     expect(r.headers['content-security-policy']).toContain("default-src 'self'; img-src 'self' data:");
-  });
-});
-
-describe('Nur-Lesen-Passwort', () => {
-  const env = { DASHBOARD_VIEW_PASSWORD: 'nur-gucken' };
-  const login = async (app: ReturnType<typeof mk>, password: string) => app.inject({ method: 'POST', url: '/api/login', payload: { password } });
-
-  it('darf lesen, aber nichts ändern', async () => {
-    const app = mk(env);
-    const r = await login(app, 'nur-gucken');
-    expect(r.json()).toEqual({ ok: true, readOnly: true });
-    const headers = { cookie: cookieOf(r) };
-    expect((await app.inject({ url: '/api/session', headers })).json()).toEqual({ required: true, authenticated: true, readOnly: true });
-    expect((await app.inject({ url: '/api/plans', headers })).statusCode).toBe(200);
-    for (const [method, url] of [['PUT', '/api/plans/2027-01-04/meals/2027-01-04/state'], ['POST', '/api/preferences'], ['DELETE', '/api/preferences/1'], ['PUT', '/api/slideshow'], ['POST', '/api/planner/propose'], ['POST', '/api/shopping/2027-01-04/send'], ['PUT', '/%61pi/slideshow']] as const) {
-      const w = await app.inject({ method, url, headers, payload: {} });
-      expect(`${url} ${w.statusCode}`).toBe(`${url} 403`);
-    }
-    expect((await app.inject({ method: 'POST', url: '/api/logout', headers })).statusCode).toBe(200);
-  });
-
-  it('das Hauptpasswort behält alle Rechte', async () => {
-    const app = mk(env);
-    const headers = { cookie: cookieOf(await login(app, 'sehr-geheim')) };
-    expect((await app.inject({ url: '/api/session', headers })).json().readOnly).toBe(false);
-    expect((await app.inject({ method: 'POST', url: '/api/preferences', headers, payload: { text: 'x' } })).statusCode).toBe(200);
-  });
-
-  it('ohne DASHBOARD_VIEW_PASSWORD gilt nur das Hauptpasswort', async () => {
-    expect((await login(mk(), 'nur-gucken')).statusCode).toBe(401);
   });
 });

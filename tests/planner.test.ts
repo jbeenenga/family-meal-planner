@@ -74,7 +74,7 @@ describe('Planer', () => {
     expect(llm.prompts[0]).toContain('Dienstag etwas Schnelles');
   });
 
-  it('übernimmt bekannte Rezepte unverändert über reuseKey und gibt Vorlieben, Bewertungen und Abneigungen an das Modell', async () => {
+  it('übernimmt bekannte Rezepte über reuseKey und gibt Vorlieben, Bewertungen und Abneigungen an das Modell', async () => {
     svc.import(example());
     const m = svc.get('2027-01-04')!.plan.meals;
     svc.setState('2027-01-04', m[0]!.date, 'lunch', { rating: 'again' });
@@ -83,7 +83,8 @@ describe('Planer', () => {
     const keep = (m[0]!.recipe as RecipeFull).key;
     const llm = new FakeLlm([{ meals: [{ date: '2027-01-11', reuseKey: keep, recipe: null }, { date: '2027-01-12', recipe: newRecipe('x') }] }]);
     const p = await new Planner(llm, svc, settings, () => new Date('2027-01-08T10:00:00Z')).propose(req());
-    expect(p.plan.meals[0]!.recipe).toEqual(m[0]!.recipe);
+    // dasselbe Rezept, auf die 3 Portionen des Tages umgerechnet
+    expect(p.plan.meals[0]!.recipe).toMatchObject({ key: keep, servings: 3 });
     expect(p.info[0]).toMatchObject({ reused: true, rating: 'again', timesCooked: 1 });
     const prompt = llm.prompts[0]!;
     expect(prompt).toContain('Kinder mögen keine Pilze');

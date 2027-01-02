@@ -1,4 +1,4 @@
-import { LOGIN_EVENT, LoginView, ReadOnly, fetchSession, logout } from './login';
+import { LOGIN_EVENT, LoginView, fetchSession, logout } from './login';
 import { useEffect, useState, useCallback } from 'preact/hooks';
 import { loadWeek, type ApiPlan, type LoadResult } from './api';
 import { CookView } from './cook';
@@ -7,7 +7,8 @@ import { WeekOverview } from './week';
 import { SettingsView, Slideshow } from './slideshow';
 import { Home, ImportView, RecipeView, ShoppingView, EmptyWeek, ErrorView, OverviewView } from './views';
 import { addDays, useToday } from './util';
-import { weekStartOf } from '../../src/domain/dates';
+import { parseDate, weekStartOf } from '../../src/domain/dates';
+import { usePlanning } from './mode';
 import { dismissTimer, formatRemaining, useTimers } from './timers';
 
 function useHash(): string {
@@ -31,22 +32,25 @@ const MENU = [
 ];
 
 export function App() {
-  const [auth, setAuth] = useState<{ required: boolean; login: boolean; readOnly?: boolean }>({ required: false, login: false });
+  const [auth, setAuth] = useState<{ required: boolean; login: boolean }>({ required: false, login: false });
   const hash = useHash();
+  const planning = usePlanning();
   const today = useToday();
   const [menuOpen, setMenuOpen] = useState(false);
   const [result, setResult] = useState<LoadResult | null>(null);
   const parts = hash.replace(/^#\/?/, '').split('/');
   const route = parts[0] || 'heute';
   const explicitWeek = route === 'woche' || route === 'uebersicht' || route === 'einkauf' ? parts[1] : undefined;
-  const weekStart = explicitWeek ?? weekStartOf(today);
+  // Rezept und Kochmodus gehören zur Woche ihres Datums, nicht immer zur laufenden
+  const mealDate = (route === 'rezept' || route === 'kochen') && parseDate(parts[1] ?? '') ? parts[1] : undefined;
+  const weekStart = explicitWeek ?? weekStartOf(mealDate ?? today);
 
   const reload = useCallback(() => {
     void loadWeek(weekStart).then(setResult);
   }, [weekStart]);
   // Anmeldung: beim Start prüfen und bei jeder 401-Antwort der API die Anmeldeseite zeigen
   useEffect(() => {
-    void fetchSession().then((s) => s && setAuth({ required: s.required, login: s.required && !s.authenticated, readOnly: s.readOnly }));
+    void fetchSession().then((s) => s && setAuth({ required: s.required, login: s.required && !s.authenticated }));
     const f = () => setAuth((a) => ({ ...a, required: true, login: true }));
     window.addEventListener(LOGIN_EVENT, f);
     return () => window.removeEventListener(LOGIN_EVENT, f);
@@ -73,11 +77,10 @@ export function App() {
   const cooking = route === 'kochen';
   const plan: ApiPlan | null = result?.kind === 'plan' ? result.data : null;
 
-  const readOnly = !!auth.readOnly;
   // Seiten, die nur zum Ändern da sind
-  const writeOnly = route === 'import' || route === 'planen' || route === 'tauschen';
+  const planningOnly = route === 'planen' || route === 'tauschen' || route === 'import';
   let body;
-  if (readOnly && writeOnly) body = <div class="empty"><h1>Nur ansehen</h1><p class="muted">Dafür braucht es das Hauptpasswort: abmelden und damit neu anmelden.</p><a class="btn btn--primary" href="#/">Zur Wochenübersicht</a></div>;
+  if (planningOnly && !planning) body = <div class="empty"><h1>Anzeigemodus</h1><p class="muted">Zum Ändern in den Einstellungen die Planung einschalten.</p><a class="btn btn--primary" href="#/einstellungen">Zu den Einstellungen</a></div>;
   else if (route === 'import') body = <ImportView onSaved={reload} />;
   else if (route === 'uebersicht') body = <WeekOverview weekStart={weekStart} today={today} plan={result?.kind === 'plan' ? result.data : null} />;
   else if (route === 'auswertung') body = <OverviewView />;
@@ -93,12 +96,11 @@ export function App() {
   else body = <Home data={result.data} today={today} prevWeek={addDays(weekStart, -7)} nextWeek={addDays(weekStart, 7)} isCurrent={!explicitWeek} />;
 
   if (auth.login) {
-    return <LoginView onDone={(ro) => { setAuth({ required: true, login: false, readOnly: ro }); setResult(null); reload(); }} />;
+    return <LoginView onDone={() => { setAuth({ required: true, login: false }); setResult(null); reload(); }} />;
   }
 
   return (
-    <ReadOnly.Provider value={readOnly}>
-    <div class={`shell${cooking ? ' shell--cook' : ''}`}>
+    <div class={`shell${cooking ? ' shell--cook' : ''}${timers.length > 0 ? ' shell--timers' : ''}`} style={{ '--timers': timers.length }}>
       {!cooking && (
         <>
           <button class="btn burger" aria-expanded={menuOpen} aria-controls="menu" aria-label="Menü" onClick={() => setMenuOpen(!menuOpen)}>
@@ -107,7 +109,7 @@ export function App() {
           {menuOpen && <div class="menu__backdrop" onClick={() => setMenuOpen(false)} />}
           {menuOpen && (
             <nav class="menu" id="menu" aria-label="Hauptnavigation">
-              {MENU.filter((m) => !readOnly || (m.route !== 'planen' && m.route !== 'import')).map((m) => (
+              {MENU.filter((m) => planning || (m.route !== 'planen' && m.route !== 'import')).map((m) => (
                 <a key={m.route} href={m.href} aria-current={m.routes.includes(route) ? 'page' : undefined}>
                   <span aria-hidden="true">{m.icon}</span> {m.label}
                 </a>
@@ -122,6 +124,7 @@ export function App() {
           {result?.kind === 'plan' && result.offline && <span class="badge badge--warn offline" role="status">Offline · letzter Stand</span>}
         </>
       )}
+      {planning && <span class="planmark" role="img" aria-label="Planung aktiv" title="Planung aktiv">✏️</span>}
       <main class={`main${route === 'uebersicht' ? ' main--wide' : ''}`} id="main">{body}</main>
       <Slideshow blocked={cooking || timers.length > 0} />
       {timers.length > 0 && (
@@ -137,6 +140,5 @@ export function App() {
       )}
       {plan && <span hidden data-week={plan.weekStart} data-version={plan.version} />}
     </div>
-    </ReadOnly.Provider>
   );
 }

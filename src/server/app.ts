@@ -15,6 +15,7 @@ import { SettingsStore } from '../domain/settings.js';
 import type { ImmichClient } from '../immich/client.js';
 import { Planner, PlannerError } from '../planner/planner.js';
 import type { CalendarService } from '../calendar/service.js';
+import type { WasteService } from '../waste/service.js';
 import { cookieHeader, makeAuth, readCookie, SESSION_COOKIE } from './auth.js';
 import { limiter } from './limiter.js';
 
@@ -28,6 +29,8 @@ export interface AppOptions {
   settings?: SettingsStore;
   /** Kalenderanzeige (Google-Kalender per iCal); fehlt sie, ist sie aus */
   calendar?: CalendarService;
+  /** Abfuhrtermine der Müllabfuhr; erscheinen bei den Terminen der Familie */
+  waste?: WasteService;
   /** Planung per Sprachmodell; fehlt sie, ist sie aus */
   planner?: Planner;
   /** Immich für die Diashow; fehlt er, ist sie nicht verfügbar */
@@ -84,17 +87,6 @@ export function buildApp(opts: AppOptions): FastifyInstance {
 
   // Anmeldung: nur aktiv, wenn DASHBOARD_PASSWORD gesetzt ist
   const auth = config.dashboardPassword ? makeAuth(config.dashboardPassword, config.sessionDays) : null;
-  // Nur-Lesen-Zugang: ohne Hauptpasswort gibt es ihn nicht
-  const viewAuth = auth && config.dashboardViewPassword ? makeAuth(config.dashboardViewPassword, config.sessionDays, 'view') : null;
-  /** Gültige Sitzung aus dem Cookie, samt Rolle; sonst null */
-  const session = (req: FastifyRequest) => {
-    const cookie = readCookie(req.headers.cookie, SESSION_COOKIE);
-    for (const [a, readOnly] of [[auth, false], [viewAuth, true]] as const) {
-      const s = a?.verify(cookie);
-      if (a && s?.ok) return { issuer: a, readOnly, renew: s.renew };
-    }
-    return null;
-  };
   const loginTries = limiter(10);
   /** Routen mit eigenem Token (IMPORT_TOKEN) brauchen kein Cookie; ihre Handler prüfen das Token selbst */
   const OWN_TOKEN = [
@@ -110,23 +102,21 @@ export function buildApp(opts: AppOptions): FastifyInstance {
       const path = req.routeOptions.url ?? '';
       if (!path.startsWith('/api/') || path === '/api/login' || path === '/api/session' || path === '/api/logout') return;
       if (OWN_TOKEN.some(([m, re]) => m === req.method && re.test(path))) return;
-      const s = session(req);
-      if (!s) return reply.code(401).send({ error: 'login_required', message: 'Bitte anmelden.' });
-      if (s.readOnly && req.method !== 'GET' && req.method !== 'HEAD') return reply.code(403).send({ error: 'read_only', message: 'Mit diesem Passwort kann man nur ansehen.' });
-      if (s.renew) reply.header('set-cookie', cookieHeader(s.issuer.issue(), s.issuer.maxAge, secure(req)));
+      const s = auth.verify(readCookie(req.headers.cookie, SESSION_COOKIE));
+      if (!s.ok) return reply.code(401).send({ error: 'login_required', message: 'Bitte anmelden.' });
+      if (s.renew) reply.header('set-cookie', cookieHeader(auth.issue(), auth.maxAge, secure(req)));
     });
   }
-  app.get('/api/session', async (req) => {
-    const s = session(req);
-    return { required: !!auth, authenticated: !auth || !!s, readOnly: s?.readOnly ?? false };
-  });
+  app.get('/api/session', async (req) => ({
+    required: !!auth,
+    authenticated: !auth || auth.verify(readCookie(req.headers.cookie, SESSION_COOKIE)).ok,
+  }));
   app.post<{ Body: { password?: unknown } }>('/api/login', async (req, reply) => {
     if (!auth) return { ok: true };
     if (!loginTries(req.ip)) return reply.code(429).header('Retry-After', '60').send({ error: 'rate_limited', message: 'Zu viele Versuche, bitte eine Minute warten.' });
-    const match = [auth, viewAuth].find((a) => a?.checkPassword(req.body?.password));
-    if (!match) return reply.code(401).send({ error: 'bad_password', message: 'Das Passwort stimmt nicht.' });
-    reply.header('set-cookie', cookieHeader(match.issue(), match.maxAge, secure(req)));
-    return { ok: true, readOnly: match === viewAuth };
+    if (!auth.checkPassword(req.body?.password)) return reply.code(401).send({ error: 'bad_password', message: 'Das Passwort stimmt nicht.' });
+    reply.header('set-cookie', cookieHeader(auth.issue(), auth.maxAge, secure(req)));
+    return { ok: true };
   });
   app.post('/api/logout', async (req, reply) => {
     reply.header('set-cookie', cookieHeader('', 0, secure(req)));
@@ -228,6 +218,28 @@ export function buildApp(opts: AppOptions): FastifyInstance {
     return r;
   });
 
+  app.delete<{ Params: { weekStart: string; date: string } }>('/api/plans/:weekStart/meals/:date', async (req, reply) => {
+    const { weekStart, date } = req.params;
+    if (!parseDate(weekStart) || !parseDate(date)) return reply.code(400).send({ error: 'bad_date', message: 'Ungültiges Datum, erwartet YYYY-MM-DD.' });
+    const r = service.deleteMeal(weekStart, date, 'lunch');
+    if (!r.ok) return reply.code(404).send({ error: 'no_meal', message: r.message });
+    if (opts.tandoor) void opts.tandoor.sync.syncWeek(weekStart).catch((e: unknown) => req.log.warn({ err: String(e) }, 'tandoor sync'));
+    return r;
+  });
+
+  app.put<{ Params: { weekStart: string; date: string }; Body: unknown }>('/api/plans/:weekStart/meals/:date/eaters', async (req, reply) => {
+    const { weekStart, date } = req.params;
+    const { adults, children } = (req.body ?? {}) as Record<string, unknown>;
+    const ok = (n: unknown): n is number => Number.isInteger(n) && (n as number) >= 0 && (n as number) <= 30;
+    if (!parseDate(weekStart) || !parseDate(date) || !ok(adults) || !ok(children) || adults + children < 1) {
+      return reply.code(400).send({ error: 'bad_request', message: 'Erwartet { "adults": 0–30, "children": 0–30 }, zusammen mindestens 1.' });
+    }
+    const r = service.setEaters(weekStart, date, 'lunch', { adults, children });
+    if (!r.ok) return reply.code(404).send({ error: 'no_meal', message: r.message });
+    if (opts.tandoor) void opts.tandoor.sync.updateServings(weekStart, date, 'lunch').catch((e: unknown) => req.log.warn({ err: String(e) }, 'tandoor sync'));
+    return r;
+  });
+
   app.get('/api/overview', async () => service.overview());
 
   app.get<{ Querystring: { minRating?: string; diet?: string; notCookedSince?: string } }>('/api/known-recipes', async (req, reply) => {
@@ -299,24 +311,29 @@ export function buildApp(opts: AppOptions): FastifyInstance {
 
   app.get<{ Params: { weekStart: string } }>('/api/calendar/:weekStart', async (req, reply) => {
     if (!parseDate(req.params.weekStart) || weekStartOf(req.params.weekStart) !== req.params.weekStart) return reply.code(400).send({ error: 'bad_date', message: 'weekStart muss ein Montag sein (YYYY-MM-DD).' });
-    if (!opts.calendar) return { enabled: false, fetchedAt: null, errors: [], people: [], events: [] };
-    return opts.calendar.forWeek(req.params.weekStart);
+    const cal = opts.calendar?.forWeek(req.params.weekStart) ?? { enabled: false, fetchedAt: null, errors: [], people: [], events: [], birthdays: [] };
+    if (!opts.waste) return cal;
+    const waste = opts.waste.forWeek(req.params.weekStart);
+    // Ganztägiges zuerst je Tag, die Tonnen ganz oben
+    const events = [...waste.events, ...cal.events].sort((a, b) => a.date.localeCompare(b.date));
+    return { ...cal, errors: [...cal.errors, ...waste.errors], events };
   });
-  app.get('/api/calendar-people', async () => ({ enabled: !!opts.calendar, people: opts.calendar?.people() ?? [] }));
+  app.get('/api/calendar-people', async () => ({ enabled: !!opts.calendar, waste: !!opts.waste, people: opts.calendar?.people() ?? [] }));
   app.put<{ Body: { people?: unknown } }>('/api/calendar-people', async (req, reply) => {
     if (!opts.calendar) return reply.code(404).send({ error: 'disabled', message: 'Der Kalender ist nicht eingerichtet (CALENDAR_ICAL_URLS fehlt).' });
-    return { enabled: true, people: opts.calendar.setPeople(req.body?.people) };
+    return { enabled: true, waste: !!opts.waste, people: opts.calendar.setPeople(req.body?.people) };
   });
   let lastManualRefresh = 0;
   app.post('/api/calendar/refresh', async (_req, reply) => {
-    if (!opts.calendar) return reply.code(404).send({ error: 'disabled', message: 'Der Kalender ist nicht eingerichtet (CALENDAR_ICAL_URLS fehlt).' });
-    // Missbrauchsschutz: häufige Klicks lösen keinen neuen Abruf der Google-Adresse aus
+    const { calendar, waste } = opts;
+    if (!calendar && !waste) return reply.code(404).send({ error: 'disabled', message: 'Der Kalender ist nicht eingerichtet (CALENDAR_ICAL_URLS fehlt).' });
+    // Missbrauchsschutz: häufige Klicks lösen keinen neuen Abruf der fremden Adressen aus
     if (Date.now() - lastManualRefresh > 10_000) {
       lastManualRefresh = Date.now();
-      await opts.calendar.refresh(true);
+      await Promise.all([calendar?.refresh(true), waste?.refresh(true)]);
     }
     // Auf neue Icons höchstens kurz warten; sie erscheinen sonst beim nächsten Laden
-    await Promise.race([opts.calendar.whenIconsDone(), new Promise((r) => setTimeout(r, 8000).unref())]);
+    if (calendar) await Promise.race([calendar.whenIconsDone(), new Promise((r) => setTimeout(r, 8000).unref())]);
     return { ok: true };
   });
 

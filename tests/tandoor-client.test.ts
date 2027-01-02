@@ -95,14 +95,14 @@ describe('Tandoor-Client', () => {
       return { json: { id: 78 } };
     };
     const c = client();
-    expect(await c.ensureMealPlanEntry({ recipeId: 42, recipeName: 'Pizza', date: '2027-01-10', servings: 4 })).toEqual({ id: 77 });
+    expect(await c.ensureMealPlanEntry({ recipeId: 42, recipeName: 'Pizza', date: '2027-01-10', servings: 4 })).toEqual({ id: 77, created: false });
     expect(hits.some((h) => h.method === 'POST')).toBe(false);
     handler = (h) => {
       if (h.url.startsWith('/api/meal-plan/?')) return { json: { results: [] } };
       if (h.method === 'POST') return { json: { id: 78 } };
       return { json: [{ id: 9, name: 'Mittagessen' }] };
     };
-    expect(await c.ensureMealPlanEntry({ recipeId: 42, recipeName: 'Pizza', date: '2027-01-10', servings: 4 })).toEqual({ id: 78 });
+    expect(await c.ensureMealPlanEntry({ recipeId: 42, recipeName: 'Pizza', date: '2027-01-10', servings: 4 })).toEqual({ id: 78, created: true });
     expect(hits.at(-1)!.body).toMatchObject({ recipe: 42, meal_type: { id: 9, name: 'Mittagessen' }, from_date: '2027-01-10T12:00:00' });
   });
 

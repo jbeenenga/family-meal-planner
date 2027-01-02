@@ -1,6 +1,7 @@
 import { formatDate, parseDate, weekStartOf, addDays, todayInBerlin } from '../domain/dates.js';
 import type { KnownRecipe, PlanService } from '../domain/planService.js';
 import type { SettingsStore } from '../domain/settings.js';
+import { forEaters, shoppingRecipes } from '../domain/adjust.js';
 import { deriveShoppingList } from '../domain/shoppingList.js';
 import { isRecipeRef, type Meal, type RecipeFull, type WeekPlan } from '../domain/types.js';
 import { formatIssues, validatePlan } from '../domain/validate.js';
@@ -246,16 +247,20 @@ export class Planner {
       title = base.title;
     }
     all.sort((a, b) => a.date.localeCompare(b.date));
-    const fulls = all.filter((m) => !isRecipeRef(m.recipe)).map((m) => m.recipe as RecipeFull);
     const plan: WeekPlan = {
       schemaVersion: 1,
       weekStart: req.weekStart,
       ...(title ? { title } : {}),
       ...(base?.notes ? { notes: base.notes } : {}),
       meals: all,
-      shoppingList: deriveShoppingList(fulls),
     };
-    const v = validatePlan(plan);
+    // Erst prüfen, dann rechnen: die Antwort des Modells kann unvollständig sein
+    const draft = validatePlan(plan);
+    if (!draft.ok) throw bad(formatIssues(draft.issues));
+    // Auch übernommene Gerichte auf die Personen ihres Tages umrechnen, damit Rezept und Einkauf zusammenpassen
+    const scaled = draft.plan.meals.map((m) => (isRecipeRef(m.recipe) ? m : { ...m, recipe: forEaters(m.recipe, m.eaters) }));
+    const shoppingList = deriveShoppingList(shoppingRecipes(scaled, (id) => this.service.cachedRecipe(id)));
+    const v = validatePlan({ ...draft.plan, meals: scaled, shoppingList });
     if (!v.ok) throw bad(formatIssues(v.issues));
     return { plan: v.plan, info: infos };
   }

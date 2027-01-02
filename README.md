@@ -99,7 +99,7 @@ curl http://localhost:3000/health   # {"status":"ok"}
 | `TANDOOR_ENABLED` | Tandoor-Anbindung ein/aus |
 | `TANDOOR_URL` | Interne Adresse der Tandoor-Instanz |
 | `TANDOOR_TOKEN` | API-Token von Tandoor |
-| `TANDOOR_MEALPLAN_ENABLED` | Gerichte auch in den Tandoor-Essensplan eintragen |
+| `TANDOOR_MEALPLAN_ENABLED` | Gerichte auch in den Tandoor-Essensplan eintragen. Verschobene oder ersetzte Gerichte werden dort wieder ausgetragen, von Hand angelegte Einträge bleiben |
 | `TANDOOR_MEAL_TYPE` | Name des Mahlzeitentyps in Tandoor (Standard `Mittagessen`) |
 | `TANDOOR_WRITE` | Trockenlauf-Schalter: `false` = Tandoor wird nur gelesen |
 | `HA_ENABLED` | Home-Assistant-/Bring!-Anbindung ein/aus |
@@ -109,7 +109,7 @@ curl http://localhost:3000/health   # {"status":"ok"}
 | `HA_WRITE` | Probelauf-Schalter: `false` = nichts wird an Bring! gesendet |
 | `MCP_TOKEN` | Statischer Bearer-Token für `/mcp` (mind. 32 Zeichen). Leer = MCP aus |
 | `GEMINI_API_KEY`, `GEMINI_MODEL`, `GEMINI_ICON_MODEL`, `GEMINI_RPM`, `GEMINI_THINKING` | Planung im Dashboard (Standard `gemini-3.5-flash`), Termin-Icons mit dem kleineren `gemini-3.5-flash-lite`. `GEMINI_RPM` (Standard 5) begrenzt die Anfragen pro Minute und Modell, die App wartet dann selbst. Leer = Planung aus, siehe [docs/gemini-einrichten.md](docs/gemini-einrichten.md) |
-| `CALENDAR_ICAL_URLS`, `CALENDAR_REFRESH_MINUTES` | Geheime iCal-Adresse(n) des Google-Kalenders (mehrere durch Komma), Abrufintervall in Minuten (Standard 15). Leer = Kalender aus. Die Adresse ist ein Geheimnis |
+| `CALENDAR_ICAL_URLS`, `CALENDAR_BIRTHDAY_ICAL_URLS`, `CALENDAR_REFRESH_MINUTES` | Geheime iCal-Adresse(n) des Google-Kalenders (mehrere durch Komma), Abrufintervall in Minuten (Standard 15). Leer = Kalender aus. Die Adresse ist ein Geheimnis |
 | `DASHBOARD_PASSWORD`, `SESSION_DAYS` | Passwortschutz für das Dashboard (mindestens 8 Zeichen, sonst startet die App nicht). Leer = keine Anmeldung. Die Anmeldung gilt `SESSION_DAYS` Tage (Standard 180) und verlängert sich bei jeder Nutzung, das iPad fragt also nur einmal. Ein neues Passwort beendet alle Sitzungen |
 | `CALENDAR_ICONS` | `true` (Standard): Gemini wählt je Terminname einmalig ein Emoji (gesendet wird nur der Titel ohne den Teil vor dem Doppelpunkt, das Ergebnis wird gespeichert; kein passendes Emoji ergibt 📌 und wird nicht erneut gefragt). `false` = aus. Braucht `GEMINI_API_KEY` |
 | `IMMICH_ENABLED`, `IMMICH_URL`, `IMMICH_API_KEY` | Diashow aus Immich (Album oder Favoriten); Key nur mit Leserechten |
@@ -118,7 +118,9 @@ Die `.env` gehört nie ins Repository.
 
 ## Reverse Proxy (nginx)
 
-TLS-Zertifikate (`ssl_certificate` …) sind hier ausgelassen; die Pfade sind Beispiele.
+TLS-Zertifikate (`ssl_certificate` …) sind hier ausgelassen; die Pfade sind Beispiele. `listen 443 ssl http2;` läuft auch mit den älteren nginx-Paketen der Distributionen; ab nginx 1.25.1 meldet es nur eine Warnung (dort alternativ `listen 443 ssl;` und `http2 on;`).
+
+`X-Forwarded-For` wird bewusst mit `$remote_addr` **überschrieben**: Mit `$proxy_add_x_forwarded_for` könnte ein Client eine beliebige Adresse vorgeben und so die Begrenzung falscher Passwörter und Tokens umgehen.
 
 ### Dashboard: `planner.example.com` (ganze App)
 
@@ -126,8 +128,7 @@ Gedacht für Heimnetz/VPN. Das Dashboard braucht HTTPS, sonst funktioniert der W
 
 ```nginx
 server {
-    listen 443 ssl;
-    http2 on;
+    listen 443 ssl http2;
     server_name planner.example.com;
     # ssl_certificate / ssl_certificate_key ...
 
@@ -140,7 +141,7 @@ server {
         proxy_pass http://127.0.0.1:3000;
         proxy_set_header Host $host;
         proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-For $remote_addr;
         proxy_set_header X-Forwarded-Proto $scheme;
     }
 }
@@ -148,12 +149,11 @@ server {
 
 ### MCP: `mcp.example.com` (optional, nur wenn du MCP nutzt)
 
-Nur nötig, wenn Claude aus der Cloud den MCP-Server erreichen soll; dann muss der Endpunkt per HTTPS auf Port 443 öffentlich sein. Es darf nur `/mcp` durch, Dashboard und `/api` bleiben gesperrt. Die Anmeldung ist ein statischer Bearer-Token (`MCP_TOKEN`); einen OAuth-Server gibt es bewusst nicht. Ob die Claude-Weboberfläche einen statischen Token akzeptiert, ist ungeprüft; Claude Code und API-Clients können den Header setzen. Ohne MCP-Nutzung diesen Host gar nicht einrichten.
+Nur nötig, wenn Claude aus der Cloud den MCP-Server erreichen soll; dann muss der Endpunkt per HTTPS auf Port 443 öffentlich sein. Es darf nur `/mcp` durch, Dashboard und `/api` bleiben gesperrt. Die Anmeldung ist ein statischer Bearer-Token (`MCP_TOKEN`); einen OAuth-Server gibt es bewusst nicht. claude.ai und die Handy-App können ihn laut Anthropic mitsenden, siehe [docs/skill-anbindung.md](docs/skill-anbindung.md#connector-in-claudeai-einrichten); Claude Code und API-Clients setzen den Header selbst. Ohne MCP-Nutzung diesen Host gar nicht einrichten.
 
 ```nginx
 server {
-    listen 443 ssl;
-    http2 on;
+    listen 443 ssl http2;
     server_name mcp.example.com;
     # ssl_certificate / ssl_certificate_key ...
 
@@ -162,7 +162,7 @@ server {
     location = /mcp {
         proxy_pass http://127.0.0.1:3000;
         proxy_set_header Host $host;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-For $remote_addr;
         proxy_set_header X-Forwarded-Proto $scheme;
         # Streamable HTTP / SSE
         proxy_http_version 1.1;
@@ -212,7 +212,7 @@ Das Volume bleibt erhalten, Daten gehen beim Neubau nicht verloren. Vor größer
 
 ### Fertiges Image statt lokalem Bauen
 
-Bei jedem Push auf `main` (und bei Tags `v*`) baut die CI nach grünen Tests ein Image und legt es in der GitHub Container Registry ab: `ghcr.io/jbeenenga/family-meal-planner` mit den Tags `latest`, `sha-<kurz>` und `v…`. Auf dem Server genügt dann die Compose-Datei, die `.env` und ein Update ohne Quellcode:
+Bei jedem Push auf `main` (und bei Tags `v*`) baut die CI nach grünen Tests ein Image und legt es für `linux/amd64` und `linux/arm64` (z. B. Raspberry Pi mit 64-Bit-System; 32-Bit wird nicht gebaut) in der GitHub Container Registry ab: `ghcr.io/jbeenenga/family-meal-planner` mit den Tags `latest`, `sha-<kurz>` und `v…`. Auf dem Server genügt dann die Compose-Datei, die `.env` und ein Update ohne Quellcode:
 
 ```sh
 docker compose -f docker-compose.ghcr.yml pull
@@ -229,13 +229,12 @@ Das Paket ist nach dem ersten Bauen zunächst **privat**. Entweder unter GitHub 
 
 ## Sicherung und Wiederherstellung (SQLite)
 
-Daten: Volume `wochenplaner-data`, Datei `/data/wochenplaner.db`.
+Daten: die Datei `/data/wochenplaner.db` in einem Docker-Volume. Compose stellt dem Volume-Namen den Projektnamen voran (z. B. `family-meal-planner_wochenplaner-data`). Deshalb greifen die Befehle mit `--volumes-from wochenplaner` über den Container zu; `-v wochenplaner-data:/data` würde ein neues, leeres Volume anlegen.
 
-**Backup im laufenden Betrieb** (konsistent, falls `sqlite3` im Container oder auf dem Host verfügbar ist):
+**Backup im laufenden Betrieb** (konsistent, mit `sqlite3` aus einem Hilfscontainer):
 
 ```sh
-# Variante A: Volume-Datei mit sqlite3 auf dem Host sichern
-docker run --rm -v wochenplaner-data:/data -v "$PWD":/backup alpine \
+docker run --rm --volumes-from wochenplaner -v "$PWD":/backup alpine \
   sh -c "apk add --no-cache sqlite && sqlite3 /data/wochenplaner.db \".backup '/backup/wochenplaner-$(date +%F).db'\""
 ```
 
@@ -247,18 +246,18 @@ docker cp wochenplaner:/data/wochenplaner.db ./wochenplaner-$(date +%F).db
 docker compose start wochenplaner
 ```
 
-Bei gestopptem Container eventuell vorhandene `-wal`/`-shm`-Dateien mitkopieren.
+Nach einem sauberen Stopp steht alles in der `.db`-Datei. Liegen daneben noch `-wal`/`-shm`-Dateien (Absturz), diese mitkopieren.
 
-**Wiederherstellen:**
+**Wiederherstellen** (Dateiname anpassen, die Datei liegt im aktuellen Ordner):
 
 ```sh
 docker compose stop wochenplaner
-docker cp ./wochenplaner-2026-01-05.db wochenplaner:/data/wochenplaner.db
-docker run --rm -v wochenplaner-data:/data alpine sh -c "rm -f /data/wochenplaner.db-wal /data/wochenplaner.db-shm && chown 1000:1000 /data/wochenplaner.db"
+docker run --rm --volumes-from wochenplaner -v "$PWD":/backup alpine sh -c \
+  "rm -f /data/wochenplaner.db-wal /data/wochenplaner.db-shm && cp /backup/wochenplaner-2026-01-05.db /data/wochenplaner.db && chown 1000:1000 /data/wochenplaner.db"
 docker compose start wochenplaner
 ```
 
-(UID 1000 ist der Benutzer `node` im Image.) Danach `/health` und das Dashboard prüfen.
+Das `chown` ist nötig: UID 1000 ist der Benutzer `node` im Image, sonst kann die App die Datenbank nur lesen. Mit dem fertigen Image bei allen `docker compose`-Befehlen `-f docker-compose.ghcr.yml` ergänzen. Danach `/health` und das Dashboard prüfen und probeweise eine Bewertung speichern.
 
 ## Entwicklung
 
@@ -318,11 +317,43 @@ Die Seite „Überblick“ zeigt für jeden Tag das Essen und die Termine jeder 
 
 **Termine benennen:** `Name: Titel`, z. B. `Jonas: Zahnarzt`. Es erscheint in der Zeile von Jonas am jeweiligen Tag als „Zahnarzt“, die Uhrzeit kommt aus dem Termin und steht klein darüber (ganztägige Termine als „ganztägig“). Mehrere Personen: `Mia, Anna: Schwimmen` oder `Mia und Anna: Schwimmen`. Termine ohne bekannten Namen stehen in der Zeile „Familie“. Wiederkehrende, mehrtägige und verschobene Termine werden unterstützt, abgesagte nicht angezeigt.
 
+**Geburtstage:** Lege dafür einen eigenen Kalender an, trage die Geburtstage als jährlich wiederkehrende ganztägige Termine ein und setze dessen geheime iCal-Adresse als `CALENDAR_BIRTHDAY_ICAL_URLS` in die `.env` (mehrere durch Komma). Sie stehen im Überblick oben beim Wochentag. Jahre in Klammern sind optional:
+
+| Titel | Anzeige |
+|---|---|
+| `Klaus` | 🎂 Klaus |
+| `Klaus (1999)` oder `Klaus (*1999)` | 🎂 Klaus (28 Jahre), im Jahr 2027 |
+| `Klara (*1910 +2022)` | † Klara (117 Jahre), im Jahr 2027 |
+| `Klara (*1910 +14.03.2022)` | wie oben, zusätzlich jedes Jahr am 14.03.: 🕯 Klara |
+| `Klara (+14.03.2022)`, Termin auf dem 14.03. (Geburtstag unbekannt) | nur 🕯 Klara am 14.03. |
+
+Statt `+` geht auch `†`. Namen aus diesem Kalender werden nicht an Gemini gesendet. Ein Geburtstag am 29. Februar erscheint bei jährlicher Wiederholung nur in Schaltjahren.
+
 Der Abruf läuft alle 15 Minuten; fällt der Kalender aus, bleibt der letzte Stand sichtbar und ein Hinweis erscheint. Bei Bedarf unter „Einstellungen“ → „Kalender jetzt abrufen“.
+
+## Abfuhrtermine der Müllabfuhr
+
+Der Überblick zeigt in der Zeile „Familie“, welche Tonne an welchem Tag abgeholt wird, mit Symbol und Tonnenfarbe. Ein Google-Kalender ist dafür nicht nötig.
+
+In der `.env` (danach `docker compose up -d`):
+
+```
+WASTE_PROVIDER=awg-bassum
+WASTE_URL=https://www.awg-bassum.de/abfuhrkalender.html?year=2027&city=…&street=…&slug=…&ical=1
+```
+
+| `WASTE_PROVIDER` | `WASTE_URL` |
+|---|---|
+| `awg-bassum` | iCal-Link des Abfuhrkalenders von der AWG-Seite für die eigene Straße. Das Jahr im Link wird automatisch ersetzt. |
+| `ical` (Standard) | Beliebige iCal-Adresse eines Entsorgers. `{year}` im Link wird durch das Jahr ersetzt. |
+
+Abgerufen wird einmal im Monat, ab November zusätzlich das Folgejahr. Ist es noch nicht veröffentlicht, wird alle 12 Stunden erneut gefragt. Bei einem Fehler bleibt der letzte Stand sichtbar. Sofort neu laden: „Einstellungen“ → „Kalender jetzt abrufen“. Die Adresse verrät den Wohnort und gehört nur in die `.env`; die Termine werden nicht an Gemini gesendet.
+
+**Weiteres Entsorgungsunternehmen anschließen:** Wenn `ical` nicht reicht, in `src/waste/providers.ts` einen Provider ergänzen, der für ein Jahr die Abholtermine (`date`, `title`) liefert.
 
 ### Bedienung und Überblick
 
-Es gibt keine Titelleiste: Die Navigation liegt in einem Burger-Menü hinter dem schwebenden ☰-Knopf oben links. Auf „Woche“, „Überblick“ und „Einkauf“ wechselt man die Woche mit ‹ und › am linken und rechten Rand oder durch Wischen. Im Überblick steht der Wochenbereich klein unter der Tabelle. Hell, Dunkel oder Automatisch stellt man unter „Einstellungen“ ein. Ohne Verbindung zum Server erscheint unten links „Offline · letzter Stand“. Im Überblick ist die Essensspalte schmal gehalten. Ein Termin mit mehreren Namen („Jonas, Sarah: Elternabend“) erscheint bei jeder genannten Person.
+Es gibt keine Titelleiste: Die Navigation liegt in einem Burger-Menü hinter dem schwebenden ☰-Knopf oben links. Auf „Woche“, „Überblick“ und „Einkauf“ wechselt man die Woche mit ‹ und › am linken und rechten Rand oder durch Wischen. Im Überblick steht der Wochenbereich klein unter der Tabelle. Hell, Dunkel oder Automatisch stellt man unter „Einstellungen“ ein. Standard ist der **Anzeigemodus**: Bedienelemente zum Planen, Bewerten, Ändern, Importieren, Senden an Bring! und die übrigen Einstellungen sind ausgeblendet. Unter „Einstellungen“ → „Planung aktiv“ schaltet man die **Planung** für dieses Gerät ein; eine kleine Ecke oben rechts zeigt das an. Das schützt vor versehentlichen Änderungen, ist aber kein Zugriffsschutz (die API bleibt gleich, dafür gibt es `DASHBOARD_PASSWORD`). Ohne Verbindung zum Server erscheint unten links „Offline · letzter Stand“. Im Überblick ist die Essensspalte schmal gehalten. Ein Termin mit mehreren Namen („Jonas, Sarah: Elternabend“) erscheint bei jeder genannten Person.
 
 ## Lizenz und Mitwirken
 
@@ -335,5 +366,4 @@ Mit `DASHBOARD_PASSWORD` in der `.env` ist das Dashboard geschützt: Alle `/api/
 - **Nicht betroffen:** `/health`, die Oberfläche selbst (HTML/JS, enthält keine Daten), `/mcp` (eigenes `MCP_TOKEN`) sowie Plan-Import, Tandoor-Abgleich und Bring!-Test mit `IMPORT_TOKEN`. Ein `IMPORT_TOKEN` öffnet keine anderen Endpunkte.
 - **Hinter nginx:** `TRUST_PROXY=true` setzen, damit `Secure` und die Adresse des Clients stimmen. Nur über HTTPS ausliefern, sonst läuft das Passwort unverschlüsselt.
 - **Passwort ändern:** `.env` anpassen, `docker compose up -d --force-recreate`. Alle Geräte müssen sich neu anmelden.
-- **Nur ansehen:** Mit `DASHBOARD_VIEW_PASSWORD` (z. B. für Kinder; mindestens 8 Zeichen, anders als das Hauptpasswort) lassen sich Woche, Rezepte, Überblick, Einkaufsliste und Diashow ansehen. Bewerten, Verschieben, Planen, Import, Bring!-Versand und Einstellungen lehnt der Server ab (403), die Oberfläche blendet sie aus. Abhaken und Hell/Dunkel bleiben möglich, weil sie nur auf dem Gerät gespeichert werden.
-- **Grenzen:** Es gibt keine Benutzerkonten, nur diese zwei Passwörter. Für Zugriff aus dem Internet zusätzlich VPN oder nginx-Zugriffsbeschränkung nutzen.
+- **Grenzen:** Es gibt keine Benutzer und keine Rollen, wer das Passwort kennt, darf alles. Für Zugriff aus dem Internet zusätzlich VPN oder nginx-Zugriffsbeschränkung nutzen.

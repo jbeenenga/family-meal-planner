@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import type { Db } from '../store/db.js';
+import { adjustShoppingList, forEaters, sameDish, shoppingRecipes, type Eaters } from './adjust.js';
 import { parseDate, weekStartOf } from './dates.js';
 import { isRecipeRef, type Diet, type Meal, type RecipeFull, type WeekPlan } from './types.js';
 
@@ -99,8 +100,8 @@ export class PlanService {
   import(plan: WeekPlan, opts: { dryRun?: boolean } = {}): ImportResult {
     const hash = sha(canonicalJson(plan));
     const latest = this.db
-      .prepare('SELECT version, content_hash FROM plan_versions WHERE week_start = ? ORDER BY version DESC LIMIT 1')
-      .get(plan.weekStart) as { version: number; content_hash: string } | undefined;
+      .prepare('SELECT version, content_hash, plan_json FROM plan_versions WHERE week_start = ? ORDER BY version DESC LIMIT 1')
+      .get(plan.weekStart) as { version: number; content_hash: string; plan_json: string } | undefined;
 
     if (latest?.content_hash === hash) {
       return { status: 'unchanged', weekStart: plan.weekStart, version: latest.version, meals: plan.meals.length };
@@ -113,13 +114,13 @@ export class PlanService {
       this.db
         .prepare('INSERT INTO plan_versions (week_start, version, content_hash, plan_json, imported_at) VALUES (?,?,?,?,?)')
         .run(plan.weekStart, version, hash, JSON.stringify(plan), this.now().toISOString());
-      this.reconcileState(plan);
+      this.reconcileState(plan, latest ? (JSON.parse(latest.plan_json) as WeekPlan).meals : []);
     })();
     return { status, weekStart: plan.weekStart, version, meals: plan.meals.length };
   }
 
-  /** Behält Bewertung, Notiz, Status und Tandoor-Verknüpfung nur für unveränderte Gerichte. */
-  private reconcileState(plan: WeekPlan): void {
+  /** Behält Bewertung, Notiz, Status und Tandoor-Verknüpfung für unveränderte und nur in den Mengen geänderte Gerichte. */
+  private reconcileState(plan: WeekPlan, before: Meal[]): void {
     type Row = {
       date: string;
       meal_type: string;
@@ -141,7 +142,10 @@ export class PlanService {
     for (const meal of plan.meals) {
       const h = recipeHash(meal);
       const sameSlot = old.find((o) => !claimed.has(o) && o.date === meal.date && o.meal_type === meal.mealType && o.recipe_hash === h);
-      const prev = sameSlot ?? old.find((o) => !claimed.has(o) && o.recipe_hash === h);
+      const was = before.find((m) => m.date === meal.date && m.mealType === meal.mealType);
+      const rescaled =
+        was && sameDish(was.recipe, meal.recipe) ? old.find((o) => !claimed.has(o) && o.date === meal.date && o.meal_type === meal.mealType) : undefined;
+      const prev = sameSlot ?? old.find((o) => !claimed.has(o) && o.recipe_hash === h) ?? rescaled;
       if (prev) claimed.add(prev);
       const planTandoorId = isRecipeRef(meal.recipe) ? meal.recipe.tandoorRecipeId : (meal.recipe.tandoorRecipeId ?? null);
       insert.run(
@@ -195,8 +199,8 @@ export class PlanService {
     const refRecipes: Record<number, RecipeFull> = {};
     for (const m of plan.meals) {
       if (!isRecipeRef(m.recipe)) continue;
-      const c = this.db.prepare('SELECT recipe_json FROM recipe_cache WHERE tandoor_id = ?').get(m.recipe.tandoorRecipeId) as { recipe_json: string } | undefined;
-      if (c) refRecipes[m.recipe.tandoorRecipeId] = JSON.parse(c.recipe_json) as RecipeFull;
+      const c = this.cachedRecipe(m.recipe.tandoorRecipeId);
+      if (c) refRecipes[m.recipe.tandoorRecipeId] = c;
     }
     return {
       weekStart,
@@ -207,6 +211,12 @@ export class PlanService {
       state,
       refRecipes,
     };
+  }
+
+  /** Die zuletzt aus Tandoor geladene Kopie eines Rezepts. */
+  cachedRecipe(tandoorId: number): RecipeFull | null {
+    const c = this.db.prepare('SELECT recipe_json FROM recipe_cache WHERE tandoor_id = ?').get(tandoorId) as { recipe_json: string } | undefined;
+    return c ? (JSON.parse(c.recipe_json) as RecipeFull) : null;
   }
 
   /** Setzt Bewertung, Notiz oder Status eines Gerichts. null löscht den Wert. */
@@ -227,7 +237,7 @@ export class PlanService {
     return this.get(weekStart)?.state[`${date}|${mealType}`] ?? null;
   }
 
-  /** Verschiebt ein Gericht auf einen freien Tag derselben Woche (neue Planversion, Zustand bleibt). */
+  /** Verschiebt ein Gericht auf einen anderen Tag derselben Woche; ist der belegt, tauschen beide. Zustand bleibt beim Gericht. */
   moveMeal(weekStart: string, date: string, mealType: string, toDate: string): { ok: true; version: number } | { ok: false; message: string } {
     const stored = this.get(weekStart);
     if (!stored) return { ok: false, message: 'Für diese Woche gibt es keinen Plan.' };
@@ -236,11 +246,47 @@ export class PlanService {
     const plan: WeekPlan = JSON.parse(JSON.stringify(stored.plan));
     const meal = plan.meals.find((m) => m.date === date && m.mealType === mealType);
     if (!meal) return { ok: false, message: 'Gericht nicht gefunden.' };
-    if (plan.meals.some((m) => m.date === toDate && m.mealType === mealType)) return { ok: false, message: 'Am Zieltag steht schon ein Gericht.' };
+    if (toDate === date) return { ok: false, message: 'Das Gericht steht schon an diesem Tag.' };
+    const other = plan.meals.find((m) => m.date === toDate && m.mealType === mealType);
+    if (other) other.date = date;
     meal.date = toDate;
     plan.meals.sort((a, b) => a.date.localeCompare(b.date));
     const imp = this.import(plan);
     return { ok: true, version: imp.version };
+  }
+
+  /** Streicht ein Gericht (neue Planversion); die Einkaufsliste verliert, was nur dafür gebraucht wurde. */
+  deleteMeal(weekStart: string, date: string, mealType: string): { ok: true; version: number } | { ok: false; message: string } {
+    const stored = this.get(weekStart);
+    const index = stored?.plan.meals.findIndex((m) => m.date === date && m.mealType === mealType) ?? -1;
+    if (!stored || index < 0) return { ok: false, message: 'Gericht nicht gefunden.' };
+    const plan: WeekPlan = JSON.parse(JSON.stringify(stored.plan));
+    const before = this.needed(plan.meals);
+    plan.meals.splice(index, 1);
+    if (plan.shoppingList) plan.shoppingList = adjustShoppingList(plan.shoppingList, before, this.needed(plan.meals));
+    return { ok: true, version: this.import(plan).version };
+  }
+
+  /** Ändert, wer mitisst. Mengen im Rezept und auf der Einkaufsliste wachsen bzw. schrumpfen mit. */
+  setEaters(weekStart: string, date: string, mealType: string, eaters: Eaters): { ok: true; version: number } | { ok: false; message: string } {
+    const stored = this.get(weekStart);
+    if (!stored) return { ok: false, message: 'Für diese Woche gibt es keinen Plan.' };
+    const plan: WeekPlan = JSON.parse(JSON.stringify(stored.plan));
+    const meal = plan.meals.find((m) => m.date === date && m.mealType === mealType);
+    if (!meal) return { ok: false, message: 'Gericht nicht gefunden.' };
+    const before = this.needed(plan.meals);
+    // Verweise auf Tandoor-Rezepte haben keine eigenen Mengen, dort ändert sich nur die Personenzahl
+    if (!isRecipeRef(meal.recipe)) {
+      // Die Mengen gelten für die Portionen des Rezepts, nicht zwingend für die bisher eingetragenen Personen
+      meal.recipe = forEaters(meal.recipe, eaters);
+    }
+    meal.eaters = { adults: eaters.adults, children: eaters.children };
+    if (plan.shoppingList) plan.shoppingList = adjustShoppingList(plan.shoppingList, before, this.needed(plan.meals));
+    return { ok: true, version: this.import(plan).version };
+  }
+
+  private needed(meals: Meal[]): RecipeFull[] {
+    return shoppingRecipes(meals, (id) => this.cachedRecipe(id));
   }
 
   /** Alle bekannten Rezepte (jeweils neuester Planstand je Woche) mit Bewertung und Kochhäufigkeit. */

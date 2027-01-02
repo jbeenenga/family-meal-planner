@@ -37,7 +37,37 @@ export class TandoorSync {
     private readonly now: () => Date = () => new Date(),
   ) {}
 
-  async syncWeek(weekStart: string): Promise<MealSyncResult[]> {
+  private queue: Promise<unknown> = Promise.resolve();
+
+  /** Läufe nacheinander: schnelles mehrfaches Verschieben darf sich nicht überholen. */
+  syncWeek(weekStart: string): Promise<MealSyncResult[]> {
+    const run = this.queue.then(() => this.runSync(weekStart));
+    this.queue = run.catch(() => undefined);
+    return run;
+  }
+
+  /** Geänderte Portionen: den eigenen Essensplan-Eintrag neu anlegen. Von Hand angelegte bleiben, wie sie sind. */
+  updateServings(weekStart: string, date: string, mealType: string): Promise<MealSyncResult[]> {
+    const run = this.queue.then(async () => {
+      const slot = [weekStart, date, mealType] as const;
+      const own = this.db
+        .prepare('SELECT mealplan_id FROM tandoor_mealplan_own WHERE week_start=? AND date=? AND recipe_id=?')
+        .get(weekStart, date, this.recipeIdOf(slot)) as { mealplan_id: number } | undefined;
+      if (own && this.opts.write && this.opts.mealPlan) {
+        try {
+          await this.deleteEntry(own.mealplan_id);
+          this.db.prepare('DELETE FROM tandoor_sync WHERE week_start=? AND date=? AND meal_type=?').run(...slot);
+        } catch {
+          // Tandoor nicht erreichbar: der alte Eintrag bleibt, der Abgleich darunter meldet den Fehler
+        }
+      }
+      return this.runSync(weekStart);
+    });
+    this.queue = run.catch(() => undefined);
+    return run;
+  }
+
+  private async runSync(weekStart: string): Promise<MealSyncResult[]> {
     const stored = this.plans.get(weekStart);
     if (!stored) return [];
     const results: MealSyncResult[] = [];
@@ -84,14 +114,16 @@ export class TandoorSync {
         if (this.opts.mealPlan && id != null && mealplanId == null) {
           if (this.opts.write) {
             const servings = isRecipeRef(meal.recipe) ? (meal.eaters ? meal.eaters.adults + meal.eaters.children : 1) : meal.recipe.servings;
-            mealplanId = (
-              await this.tandoor.ensureMealPlanEntry({
-                recipeId: id,
-                recipeName: isRecipeRef(meal.recipe) ? `Rezept ${id}` : meal.recipe.name,
-                date: meal.date,
-                servings,
-              })
-            ).id;
+            const entry = await this.tandoor.ensureMealPlanEntry({
+              recipeId: id,
+              recipeName: isRecipeRef(meal.recipe) ? `Rezept ${id}` : meal.recipe.name,
+              date: meal.date,
+              servings,
+            });
+            mealplanId = entry.id;
+            if (entry.created) {
+              this.db.prepare('INSERT OR REPLACE INTO tandoor_mealplan_own (mealplan_id, week_start, date, recipe_id) VALUES (?,?,?,?)').run(entry.id, weekStart, meal.date, id);
+            }
             res.actions.push('Im Essensplan eingetragen');
           } else {
             res.actions.push('Würde in den Essensplan eintragen');
@@ -107,7 +139,45 @@ export class TandoorSync {
       }
       results.push(res);
     }
+    await this.removeStaleEntries(weekStart, stored.plan.meals, results);
     return results;
+  }
+
+  /**
+   * Entfernt eigene Essensplan-Einträge, zu denen der Plan kein Gericht mehr hat (verschoben, ersetzt, gestrichen).
+   * Von Hand angelegte Einträge stehen nicht in tandoor_mealplan_own und bleiben unberührt.
+   */
+  private async removeStaleEntries(weekStart: string, meals: { date: string; mealType: string }[], results: MealSyncResult[]): Promise<void> {
+    const wanted = new Set(meals.map((m) => `${m.date}|${this.recipeIdOf([weekStart, m.date, m.mealType])}`));
+    const slots = new Set(meals.map((m) => `${m.date}|${m.mealType}`));
+    // Abgleichstand freier Plätze verwerfen, sonst gälte ein zurückverschobenes Gericht noch als übertragen
+    const rows = this.db.prepare('SELECT date, meal_type FROM tandoor_sync WHERE week_start=?').all(weekStart) as { date: string; meal_type: string }[];
+    for (const r of rows) {
+      if (!slots.has(`${r.date}|${r.meal_type}`)) this.db.prepare('DELETE FROM tandoor_sync WHERE week_start=? AND date=? AND meal_type=?').run(weekStart, r.date, r.meal_type);
+    }
+
+    const own = this.db.prepare('SELECT mealplan_id, date, recipe_id FROM tandoor_mealplan_own WHERE week_start=?').all(weekStart) as { mealplan_id: number; date: string; recipe_id: number }[];
+    for (const e of own) {
+      const stale = !wanted.has(`${e.date}|${e.recipe_id}`);
+      this.db.prepare('UPDATE tandoor_mealplan_own SET stale=? WHERE mealplan_id=?').run(stale ? 1 : 0, e.mealplan_id);
+      if (!stale) continue;
+      const res: MealSyncResult = { date: e.date, state: 'synced', tandoorRecipeId: e.recipe_id, actions: [] };
+      results.push(res);
+      if (!this.opts.write) {
+        res.state = 'planned';
+        res.actions.push('Würde alten Essensplan-Eintrag entfernen');
+        continue;
+      }
+      try {
+        await this.tandoor.deleteMealPlanEntry(e.mealplan_id);
+        this.db.prepare('DELETE FROM tandoor_mealplan_own WHERE mealplan_id=?').run(e.mealplan_id);
+        res.actions.push('Alten Essensplan-Eintrag entfernt');
+      } catch (err) {
+        // bleibt als stale vorgemerkt und wird beim nächsten Abgleich erneut versucht
+        res.state = 'failed';
+        res.error = safeMessage(err);
+      }
+    }
   }
 
   /**
@@ -182,17 +252,22 @@ export class TandoorSync {
           skipped.push({ recipeId: id, date: meal.date, reason: 'nicht von der App angelegt, bleibt unangetastet' });
           continue;
         }
-        if (row?.mealplan_id != null) await this.tandoor.deleteMealPlanEntry(row.mealplan_id);
+        if (row?.mealplan_id != null) await this.deleteEntry(row.mealplan_id);
         await this.tandoor.deleteRecipe(id);
         doneRecipes.add(id);
         deleted.push({ recipeId: id, date: meal.date });
       } else if (row?.mealplan_id != null) {
-        await this.tandoor.deleteMealPlanEntry(row.mealplan_id);
+        await this.deleteEntry(row.mealplan_id);
       }
       this.db.prepare('UPDATE meal_state SET tandoor_recipe_id=NULL WHERE week_start=? AND date=? AND meal_type=?').run(...slot);
       this.db.prepare('DELETE FROM tandoor_sync WHERE week_start=? AND date=? AND meal_type=?').run(...slot);
     }
     return { deleted, skipped, sync: await this.syncWeek(weekStart) };
+  }
+
+  private async deleteEntry(id: number): Promise<void> {
+    await this.tandoor.deleteMealPlanEntry(id);
+    this.db.prepare('DELETE FROM tandoor_mealplan_own WHERE mealplan_id=?').run(id);
   }
 
   private recipeIdOf(slot: readonly [string, string, string]): number | null {
@@ -220,6 +295,8 @@ export class TandoorSync {
     const e = this.db.prepare("SELECT last_error FROM tandoor_sync WHERE state='failed' ORDER BY updated_at DESC LIMIT 1").get() as
       | { last_error: string }
       | undefined;
-    return { pending: n('pending'), failed: n('failed'), planned: n('planned'), synced: n('synced'), lastError: e?.last_error ?? null, feedbackPending: this.feedbackPending() };
+    // Noch nicht entfernte alte Einträge zählen als offen, damit die Wiederholung die Woche erneut abgleicht
+    const stale = this.opts.write ? (this.db.prepare('SELECT COUNT(*) AS n FROM tandoor_mealplan_own WHERE stale=1').get() as { n: number }).n : 0;
+    return { pending: n('pending') + stale, failed: n('failed'), planned: n('planned'), synced: n('synced'), lastError: e?.last_error ?? null, feedbackPending: this.feedbackPending() };
   }
 }

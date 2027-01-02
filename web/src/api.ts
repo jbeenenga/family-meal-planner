@@ -157,6 +157,21 @@ export async function moveMeal(weekStart: string, date: string, toDate: string):
   }
 }
 
+async function changeMeal(method: 'PUT' | 'DELETE', path: string, body?: unknown): Promise<{ ok: boolean; message?: string }> {
+  try {
+    const r = await fetch(path, { method, ...(body ? { headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) } : {}) });
+    if (r.ok) return { ok: true };
+    return { ok: false, message: ((await r.json()) as { message?: string }).message ?? `Fehler ${r.status}` };
+  } catch {
+    return { ok: false, message: 'Server nicht erreichbar.' };
+  }
+}
+
+export const saveEaters = (weekStart: string, date: string, eaters: { adults: number; children: number }) =>
+  changeMeal('PUT', `/api/plans/${weekStart}/meals/${date}/eaters`, eaters);
+
+export const deleteMeal = (weekStart: string, date: string) => changeMeal('DELETE', `/api/plans/${weekStart}/meals/${date}`);
+
 export interface KnownRecipeInfo {
   key: string;
   name: string;

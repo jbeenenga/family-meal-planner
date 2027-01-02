@@ -1,8 +1,4 @@
-import { createContext } from 'preact';
 import { useState } from 'preact/hooks';
-
-/** true = mit dem Nur-Lesen-Passwort angemeldet: Bedienelemente zum Ändern ausblenden (der Server lehnt sie ohnehin ab) */
-export const ReadOnly = createContext(false);
 
 export const LOGIN_EVENT = 'wochenplaner:login-required';
 
@@ -22,10 +18,10 @@ export function installAuthWatcher(): void {
   };
 }
 
-export async function fetchSession(): Promise<{ required: boolean; authenticated: boolean; readOnly?: boolean } | null> {
+export async function fetchSession(): Promise<{ required: boolean; authenticated: boolean } | null> {
   try {
     const r = await fetch('/api/session');
-    return r.ok ? ((await r.json()) as { required: boolean; authenticated: boolean; readOnly?: boolean }) : null;
+    return r.ok ? ((await r.json()) as { required: boolean; authenticated: boolean }) : null;
   } catch {
     return null; // offline: nicht aussperren, der zuletzt geladene Stand bleibt sichtbar
   }
@@ -35,7 +31,7 @@ export async function logout(): Promise<void> {
   await fetch('/api/logout', { method: 'POST' }).catch(() => undefined);
 }
 
-export function LoginView({ onDone }: { onDone: (readOnly: boolean) => void }) {
+export function LoginView({ onDone }: { onDone: () => void }) {
   const [pw, setPw] = useState('');
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState(false);
@@ -46,7 +42,7 @@ export function LoginView({ onDone }: { onDone: (readOnly: boolean) => void }) {
     setMsg('');
     try {
       const r = await fetch('/api/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ password: pw }) });
-      if (r.ok) return onDone(!!((await r.json()) as { readOnly?: boolean }).readOnly);
+      if (r.ok) return onDone();
       const b = (await r.json().catch(() => ({}))) as { message?: string };
       setMsg(b.message ?? 'Anmeldung fehlgeschlagen.');
     } catch {

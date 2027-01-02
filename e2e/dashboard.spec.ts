@@ -3,6 +3,9 @@ import { expect, test } from '@playwright/test';
 // Mittwoch, 6. Januar 2027: Quesadillas
 const HEUTE = '/?heute=2027-01-06';
 
+// Die Tests hier bedienen die App: Planung einschalten (Standard ist der Anzeigemodus, siehe modus.spec.ts)
+test.beforeEach(({ page }) => page.addInitScript(() => localStorage.setItem('wochenplaner:mode', 'planung')));
+
 test('Startansicht: heutiges Gericht groß, Woche daneben oder darunter', async ({ page }, info) => {
   await page.goto(HEUTE);
   const hero = page.getByTestId('hero');
@@ -255,6 +258,14 @@ test('Überblick: Essen und Termine je Person, Namen in den Einstellungen', asyn
   // Termin ohne Namen: Spalte „Familie“
   await expect(wo.locator('tbody tr').last()).toContainText('Müllabfuhr');
   await expect(wo.locator('tbody')).toContainText('Familie');
+  // Abfuhrtermin der Müllabfuhr steht bei der Familie
+  await expect(wo.locator('tbody')).toContainText('Bioabfall');
+  // Geburtstage oben beim Wochentag, mit Alter
+  await expect(wo.locator('thead th.wo__today')).toContainText('Klaus (28 Jahre)');
+  await expect(wo.locator('thead')).toContainText('† Klara (117 Jahre)');
+  // Todestag (7.1.) nur mit Kerze und Name
+  await expect(wo.locator('thead th').nth(3)).toContainText('🕯 Klara');
+  await expect(wo.locator('thead th').nth(3)).not.toContainText('Jahre');
   await page.evaluate(() => scrollTo(0, 0));
   await page.screenshot({ path: `test-results/ueberblick-${info.project.name}.png` });
 });

@@ -1,6 +1,8 @@
 import type { SettingsStore } from '../domain/settings.js';
 import { addDays, todayInBerlin } from '../domain/dates.js';
+import { fetchErrorText, MAX_BYTES, readText } from './download.js';
 import { expandIcs, type CalEvent } from './ics.js';
+import { birthdayOf, isMemorialOnly, memorialsOn, type Birthday } from './birthdays.js';
 import type { LlmPort } from '../llm/port.js';
 import { assign, PALETTE, type AssignedEvent, type Person } from './people.js';
 
@@ -13,6 +15,8 @@ interface Source {
 export interface CalendarOptions {
   /** Geheime iCal-Adressen (Google: Kalender → Einstellungen → „Geheime Adresse im iCal-Format“) */
   urls: string[];
+  /** iCal-Adressen mit Geburtstagen; ihre Einträge erscheinen beim Wochentag, nicht bei den Terminen */
+  birthdayUrls?: string[];
   fetch?: typeof fetch;
   timeoutMs?: number;
   /** Größter akzeptierter Kalender-Download in Bytes */
@@ -30,35 +34,20 @@ export interface WeekCalendar {
   errors: string[];
   people: Person[];
   events: AssignedEvent[];
+  birthdays: Birthday[];
 }
 
 const KEY = 'calendar.cache';
 const PEOPLE = 'calendar.people';
 const ICONS = 'calendar.icons';
+/** Cache-Schlüssel der Geburtstagsquellen beginnen damit, die der Termine sind reine Zahlen */
+const BIRTHDAY = 'b';
 
 /** Für das Icon zählt nur der Titel; ein Präfix „Name: “ (auch unbekannter Namen) wird nie an Gemini gesendet. */
 export const iconTitle = (title: string) => title.replace(/^[^:\n]{1,40}:\s+/, '');
 export const iconKey = (title: string) => title.trim().toLowerCase().replace(/\s+/g, ' ');
 /** Genau ein Emoji, nichts sonst */
 export const isEmoji = (s: unknown): s is string => typeof s === 'string' && s.length <= 14 && /^\p{Extended_Pictographic}(\uFE0F|\u200D\p{Extended_Pictographic}|\p{Emoji_Modifier})*$/u.test(s);
-
-const MAX_BYTES = 20 * 1024 * 1024;
-
-class TooLarge extends Error {}
-
-/** Wie res.text(), bricht aber ab, sobald mehr als `max` Bytes ankommen (auch ohne Content-Length). */
-async function readText(res: Response, max: number): Promise<string> {
-  const decoder = new TextDecoder();
-  let size = 0;
-  let text = '';
-  // Der Abbruch per throw beendet den Stream und damit den Download
-  for await (const chunk of res.body ?? []) {
-    size += chunk.byteLength;
-    if (size > max) throw new TooLarge();
-    text += decoder.decode(chunk, { stream: true });
-  }
-  return text + decoder.decode();
-}
 
 export class CalendarService {
   private readonly doFetch: typeof fetch;
@@ -115,17 +104,19 @@ export class CalendarService {
     const to = addDays(today, this.o.daysAhead ?? 90);
     const cache = this.cache();
     const next: Record<string, Source> = {};
-    for (const [i, raw] of this.o.urls.entries()) {
-      const id = String(i);
+    const sources = [
+      ...this.o.urls.map((raw, i) => ({ id: String(i), raw, label: `Kalender ${i + 1}`, from, to })),
+      // Geburtstage kehren jährlich wieder und sind wenige: weiteres Fenster, damit auch Blättern sie zeigt
+      ...(this.o.birthdayUrls ?? []).map((raw, i) => ({ id: `${BIRTHDAY}${i}`, raw, label: `Geburtstagskalender ${i + 1}`, from: addDays(today, -370), to: addDays(today, 740) })),
+    ];
+    for (const { id, raw, label, from, to } of sources) {
       const prev = cache[id];
       try {
         const res = await this.doFetch(raw.replace(/^webcals?:\/\//i, 'https://'), { signal: AbortSignal.timeout(this.o.timeoutMs ?? 30_000), headers: { accept: 'text/calendar' } });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         next[id] = { fetchedAt: this.now().toISOString(), events: expandIcs(await readText(res, this.o.maxBytes ?? MAX_BYTES), from, to), error: null };
       } catch (e) {
-        // Fehlertext ohne Adresse: sie enthält das Geheimnis
-        const why = e instanceof Error && /^HTTP \d+$/.test(e.message) ? e.message : e instanceof Error && e.name === 'TimeoutError' ? 'Zeitüberschreitung' : e instanceof TooLarge ? 'zu groß' : 'nicht lesbar oder nicht erreichbar';
-        next[id] = { fetchedAt: prev?.fetchedAt ?? null, events: prev?.events ?? [], error: `Kalender ${i + 1}: ${why}` };
+        next[id] = { fetchedAt: prev?.fetchedAt ?? null, events: prev?.events ?? [], error: `${label}: ${fetchErrorText(e)}` };
       }
     }
     this.settings.setJson(KEY, next);
@@ -149,7 +140,8 @@ export class CalendarService {
       const people = this.people();
       const today = todayInBerlin(this.now());
       const todo = new Map<string, string>();
-      for (const s of Object.values(this.cache())) {
+      for (const [id, s] of Object.entries(this.cache())) {
+        if (id.startsWith(BIRTHDAY)) continue; // Namen aus dem Geburtstagskalender gehen nie an das Sprachmodell
         for (const e of s.events) {
           if (e.date < today) continue;
           const t = iconTitle(assign(e, people).title);
@@ -183,14 +175,21 @@ export class CalendarService {
     const people = this.people();
     const weekEnd = addDays(weekStart, 6);
     const icons = this.settings.getJson<Record<string, string>>(ICONS) ?? {};
-    const sources = Object.values(this.cache());
-    const events = sources
-      .flatMap((s) => s.events)
-      .filter((e) => e.date >= weekStart && e.date <= weekEnd)
+    const cache = Object.entries(this.cache());
+    const sources = cache.map(([, s]) => s);
+    const inWeek = (e: CalEvent) => e.date >= weekStart && e.date <= weekEnd;
+    const entries = cache.filter(([id]) => id.startsWith(BIRTHDAY)).flatMap(([, s]) => s.events);
+    const days = Array.from({ length: 7 }, (_, i) => addDays(weekStart, i));
+    const birthdays = [...entries.filter((e) => inWeek(e) && !isMemorialOnly(e)).map(birthdayOf), ...memorialsOn(entries, days)]
+      .sort((a, b) => a.date.localeCompare(b.date) || a.name.localeCompare(b.name, 'de'));
+    const events = cache
+      .filter(([id]) => !id.startsWith(BIRTHDAY))
+      .flatMap(([, s]) => s.events)
+      .filter(inWeek)
       .map((e) => assign(e, people))
       .map((e) => ({ ...e, icon: icons[iconKey(iconTitle(e.title))] }))
       .sort((a, b) => a.date.localeCompare(b.date) || Number(!!b.allDay) - Number(!!a.allDay) || (a.start ?? '').localeCompare(b.start ?? ''));
     const fetched = sources.map((s) => s.fetchedAt).filter((x): x is string => !!x).sort();
-    return { enabled: true, fetchedAt: fetched.at(-1) ?? null, errors: sources.map((s) => s.error).filter((x): x is string => !!x), people, events };
+    return { enabled: true, fetchedAt: fetched.at(-1) ?? null, errors: sources.map((s) => s.error).filter((x): x is string => !!x), people, events, birthdays };
   }
 }

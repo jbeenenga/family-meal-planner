@@ -13,8 +13,10 @@ export default defineConfig({
   reporter: [['list']],
   use: { baseURL: `http://localhost:${PORT}`, locale: 'de-DE', timezoneId: 'Europe/Berlin' },
   projects: [
-    { name: 'ipad-quer', testIgnore: /login\.spec/, use: { ...devices['iPad (gen 7) landscape'] } },
-    { name: 'ipad-hoch', testIgnore: /login\.spec/, use: { ...devices['iPad (gen 7)'] } },
+    { name: 'ipad-quer', testIgnore: /(login|mobil)\.spec/, use: { ...devices['iPad (gen 7) landscape'] } },
+    { name: 'ipad-hoch', testIgnore: /(login|mobil)\.spec/, use: { ...devices['iPad (gen 7)'] } },
+    // Handy: eigene Tests, die übrigen Abläufe sind auf das Wand-Tablet ausgelegt
+    { name: 'handy', testMatch: /mobil\.spec/, use: { ...devices['iPhone 13'] } },
     // eigener Server mit Passwortschutz
     { name: 'login', testMatch: /login\.spec/, use: { ...devices['iPad (gen 7)'], baseURL: `http://localhost:${LOGIN_PORT}` } },
   ],
@@ -27,14 +29,14 @@ export default defineConfig({
     command: 'node --import tsx src/server/index.ts',
     url: `http://localhost:${PORT}/health`,
     reuseExistingServer: false,
-    env: { PORT: String(PORT), DATABASE_PATH: ':memory:', IMPORT_TOKEN: 'e2e-token', SEED_EXAMPLE: 'true', HA_ENABLED: 'true', HA_URL: 'http://127.0.0.1:3101', HA_TOKEN: 'fake-ha-token', HA_WRITE: 'true', CALENDAR_ICAL_URLS: 'http://127.0.0.1:3104/geheim.ics', GEMINI_API_KEY: 'fake-gemini-key', GEMINI_BASE_URL: 'http://127.0.0.1:3103', IMMICH_ENABLED: 'true', IMMICH_URL: 'http://127.0.0.1:3102', IMMICH_API_KEY: 'fake-immich-key' },
+    env: { PORT: String(PORT), DATABASE_PATH: ':memory:', IMPORT_TOKEN: 'e2e-token', SEED_EXAMPLE: 'true', HA_ENABLED: 'true', HA_URL: 'http://127.0.0.1:3101', HA_TOKEN: 'fake-ha-token', HA_WRITE: 'true', CALENDAR_ICAL_URLS: 'http://127.0.0.1:3104/geheim.ics', CALENDAR_BIRTHDAY_ICAL_URLS: 'http://127.0.0.1:3104/geburtstage.ics', WASTE_URL: 'http://127.0.0.1:3104/abfuhr.ics', GEMINI_API_KEY: 'fake-gemini-key', GEMINI_BASE_URL: 'http://127.0.0.1:3103', IMMICH_ENABLED: 'true', IMMICH_URL: 'http://127.0.0.1:3102', IMMICH_API_KEY: 'fake-immich-key' },
     timeout: 30_000,
     },
     {
       command: 'node --import tsx src/server/index.ts',
       url: `http://localhost:${LOGIN_PORT}/health`,
       reuseExistingServer: false,
-      env: { PORT: String(LOGIN_PORT), DATABASE_PATH: ':memory:', IMPORT_TOKEN: 'e2e-token', SEED_EXAMPLE: 'true', DASHBOARD_PASSWORD: 'e2e-passwort', DASHBOARD_VIEW_PASSWORD: 'e2e-ansehen' },
+      env: { PORT: String(LOGIN_PORT), DATABASE_PATH: ':memory:', IMPORT_TOKEN: 'e2e-token', SEED_EXAMPLE: 'true', DASHBOARD_PASSWORD: 'e2e-passwort' },
       timeout: 30_000,
     },
   ],
